@@ -11,7 +11,7 @@ import {
   type Org,
 } from "./db";
 
-const MODEL = "claude-opus-5-5";
+const MODEL = "claude-fable-5-2";
 export const CITY = process.env.CIVICPULSE_CITY ?? "San Francisco";
 
 const anthropic = new Anthropic();
@@ -171,7 +171,7 @@ export const ProfileSchema = z.object({
 export async function profileFromWebsite(url: string) {
   const res = await tvly().extract([url], { extractDepth: "advanced", format: "markdown" });
   const page = res.results[0];
-  if (!page) throw new Error(res.failedResults[0]?.error ?? "Tavily could not read that page.");
+  if (!page) throw new Error("Tavily couldn't open that website. Check the address (try copying it from your browser) and try again.");
   const profile = await claudeJSON(
     ProfileSchema,
     `You turn a community organization's website into a short directory profile for CivicPulse ${CITY}. Use only what the page says.`,

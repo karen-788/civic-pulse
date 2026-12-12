@@ -28,7 +28,7 @@ Open http://localhost:3000 and press **Refresh from the live web**.
 Requires Node 22.13+ (uses built-in `node:sqlite`; the DB is created in `data/` and seeded with 8 SF orgs).
 
 ## Stack
-Next.js 16 · TypeScript · Tailwind · SQLite (`node:sqlite`) · `@anthropic-ai/sdk` (Claude Opus 5.5, structured outputs) · `@tavily/core`
+Next.js 16 · TypeScript · Tailwind · SQLite (`node:sqlite`) · `@anthropic-ai/sdk` (Claude Fable 5.2, structured outputs) · `@tavily/core`
 
 Code map: `src/lib/ai.ts` (all Claude + Tavily pipelines), `src/lib/db.ts` (data), `src/app/api/*` (routes).
 
