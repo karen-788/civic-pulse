@@ -199,6 +199,18 @@ export function listCities(): City[] {
   return db().prepare("SELECT * FROM cities ORDER BY name").all() as City[];
 }
 
+/** Thrown when today's new-city limit is reached. The chat still answers, without saving the city. */
+export class CityLimitError extends Error {
+  constructor() {
+    super("We've reached today's limit for adding new cities. Try again tomorrow, or ask about a city already in CivicPulse.");
+  }
+}
+
+/** A place that isn't saved: same shape as a City, with an empty slug so nothing is stored under it. */
+export function unsavedCity(p: Place): City {
+  return { ...p, slug: "", refreshed_at: null, discovered_at: null, created_at: "" };
+}
+
 /** Return the stored city for a place, adding it if it's new. New cities are capped per day because each one costs API calls. */
 export function ensureCity(p: Place): City {
   const d = db();
@@ -212,7 +224,7 @@ export function ensureCity(p: Place): City {
 
   const cap = Number(process.env.NEW_CITIES_PER_DAY ?? 20);
   const today = d.prepare("SELECT COUNT(*) AS n FROM cities WHERE slug != ? AND created_at >= datetime('now', '-1 day')").get(SF_SLUG) as { n: number };
-  if (today.n >= cap) throw new Error("We've reached today's limit for adding new cities. Try again tomorrow, or ask about a city already in CivicPulse.");
+  if (today.n >= cap) throw new CityLimitError();
   insertCity(d, slug, p);
   return getCity(slug)!;
 }
