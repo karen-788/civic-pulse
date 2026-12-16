@@ -51,6 +51,22 @@ function orgDirectory(orgs: Org[]) {
 // 1. Live refresh: Tavily news search -> Claude triage -> signals + new orgs
 // ---------------------------------------------------------------------------
 
+/** Breaking incidents that community orgs respond to. Searched over the last few days only. */
+const INCIDENT_ISSUES = [
+  "hate crime attack",
+  "police shooting or use of force",
+  "ICE or federal agents immigration arrest",
+  "protest, rally or vigil",
+  "eviction or displacement",
+  "shooting or violence in the community",
+];
+const INCIDENT_HOURS = 72;
+
+/** Incident searches for a city, newest news only. */
+function incidentQueriesFor(c: City) {
+  return INCIDENT_ISSUES.map((issue) => `${placeName(c)} ${issue}`);
+}
+
 function queriesFor(c: City) {
   if (c.slug === SF_SLUG) {
     return [
@@ -78,8 +94,8 @@ const TriageSchema = z.object({
       kind: z.enum(["news", "policy"]).describe("policy = a law, bill, ordinance, budget decision or regulation"),
       title: z.string().describe("Short, plain-language headline"),
       summary: z.string().describe("2 sentences: what happened and why it matters to community orgs"),
-      topics: z.array(z.string()).describe("1-4 lowercase topics like housing, food security, youth"),
-      urgency: z.enum(["high", "medium", "low"]).describe("high = funding loss, imminent vote or deadline, or service cuts"),
+      topics: z.array(z.string()).describe("1-4 lowercase topics like housing, food security, youth, hate crimes, police accountability, immigration enforcement"),
+      urgency: z.enum(["high", "medium", "low"]).describe("high = funding loss, imminent vote or deadline, service cuts, or an incident from the last few days that people are responding to now"),
       policy_status: z
         .enum(["proposed", "in committee", "passed", "signed", "in effect", "n/a"])
         .describe("n/a for news"),
@@ -101,25 +117,40 @@ const TriageSchema = z.object({
 
 export async function refreshFromWeb(city: City) {
   const queries = queriesFor(city);
+  const incidentQueries = incidentQueriesFor(city);
   const place = placeName(city);
   const client = tvly();
-  const searches = await Promise.all(
-    queries.map((q) =>
-      client.search(q, { topic: "news", timeRange: "month", maxResults: 6, searchDepth: "advanced" }).catch(() => null)
-    )
-  );
-  if (searches.every((s) => !s)) throw new Error("Tavily search failed. Try again in a minute.");
-  const seen = new Set<string>();
-  const articles = searches
+  const since = new Date(Date.now() - INCIDENT_HOURS * 3600_000);
+  const [searches, incidentSearches] = await Promise.all([
+    Promise.all(
+      queries.map((q) =>
+        client.search(q, { topic: "news", timeRange: "month", maxResults: 6, searchDepth: "advanced" }).catch(() => null)
+      )
+    ),
+    Promise.all(
+      incidentQueries.map((q) =>
+        client
+          .search(q, { topic: "news", startDate: since.toISOString().slice(0, 10), maxResults: 5, searchDepth: "advanced" })
+          .catch(() => null)
+      )
+    ),
+  ]);
+  if ([...searches, ...incidentSearches].every((s) => !s)) throw new Error("Tavily search failed. Try again in a minute.");
+  // Incident results older than the window are dropped (dates are per day, so the search alone can let a few through).
+  const recentIncidents = incidentSearches
     .flatMap((s) => s?.results ?? [])
-    .filter((r) => {
-      if (seen.has(r.url) || signalExists(city.slug, r.url)) return false;
-      seen.add(r.url);
-      return true;
-    })
-    .slice(0, 20);
+    .filter((r) => !r.publishedDate || new Date(r.publishedDate) >= since);
+  const seen = new Set<string>();
+  const fresh = (r: { url: string }) => {
+    if (seen.has(r.url) || signalExists(city.slug, r.url)) return false;
+    seen.add(r.url);
+    return true;
+  };
+  // Incidents get their own share of the list so a busy month of nonprofit news can't crowd them out.
+  const articles = [...recentIncidents.filter(fresh).slice(0, 12), ...searches.flatMap((s) => s?.results ?? []).filter(fresh).slice(0, 20)];
 
-  if (!articles.length) return { searched: queries.length, articles: 0, added: 0, newOrgs: 0 };
+  const searched = queries.length + incidentQueries.length;
+  if (!articles.length) return { searched, articles: 0, added: 0, newOrgs: 0 };
 
   const orgs = listOrgs(city.slug);
   const list = articles
@@ -130,7 +161,9 @@ export async function refreshFromWeb(city: City) {
     TriageSchema,
     `You maintain CivicPulse, a live directory of community organizations and nonprofits in ${place}.
 You read fresh news found by web search and turn the relevant pieces into "signals" for residents, nonprofits and funders.
-Keep only articles that matter to ${place} community organizations, the people they serve, or their funding: local programs, service changes, funding news, and laws or budget decisions (city, county, state or federal) that affect nonprofits. Skip anything else, including national stories with no local angle.
+Keep only articles that matter to ${place} community organizations, the people they serve, or their funding: local programs, service changes, funding news, and laws or budget decisions (city, county, state or federal) that affect nonprofits.
+Also keep recent incidents in ${place} that community organizations respond to: hate crimes and attacks, police or federal agent shootings and use of force, immigration enforcement, protests and vigils, evictions and displacement, and community violence. Describe them neutrally, attribute disputed claims ("police said", "witnesses said"), and include no personal details about victims beyond what the article says.
+Skip anything else, including national stories with no local angle.
 Link a signal to a directory org only when the article names it or the org clearly works on that issue in that neighborhood; say why in the reason.
 Be factual: use only what the article says.`,
     `Directory:\n${orgDirectory(orgs)}\n\nArticles:\n\n${list}`,
@@ -173,7 +206,7 @@ Be factual: use only what the article says.`,
     });
     if (id) added++;
   }
-  return { searched: queries.length, articles: articles.length, added, newOrgs };
+  return { searched, articles: articles.length, added, newOrgs };
 }
 
 // ---------------------------------------------------------------------------
@@ -195,6 +228,13 @@ const ISSUE_GROUPS = [
   ["homelessness and shelter", "affordable housing and tenant rights", "food pantries and hunger relief"],
   ["youth and education", "health and mental health", "seniors and disability services"],
   ["immigrants and refugees", "jobs and workforce training", "arts, culture and environment"],
+  // The groups that respond when something happens: statements, vigils, legal help, safety.
+  [
+    "civil rights, racial justice and hate crime response",
+    "police accountability, legal aid and know-your-rights",
+    "victim services and community safety",
+    "Asian American, Black, Latino and other cultural community organizations",
+  ],
 ];
 
 const SHARED_HOSTS = /(^|\.)(facebook|instagram|linkedin|x|twitter|youtube|yelp|wikipedia|guidestar|charitynavigator|idealist|eventbrite)\.(com|org)$/;
@@ -229,14 +269,25 @@ function hostOf(url: string | null) {
   }
 }
 
+const resultsText = (results: WebResult[]) => results.map((r) => `${r.title} ${r.url} ${r.content}`).join(" ");
+
+/** True when the web results actually name the org, so Claude can't add one that isn't there. */
+function mentionedIn(name: string, results: WebResult[]) {
+  const key = plainName(name);
+  return !!key && plainName(resultsText(results)).includes(key);
+}
+
+/** The website's host, only if it's the org's own site and appears in the results. */
+function trustedHost(website: string | null, results: WebResult[]) {
+  const host = hostOf(website);
+  if (!host || SHARED_HOSTS.test(host) || !resultsText(results).toLowerCase().includes(host)) return null;
+  return host;
+}
+
 /** Save an org found on the web, or return the one we already have. Null when the results don't actually mention it. */
 function saveFoundOrg(city: City, found: z.infer<typeof FoundOrgSchema>, results: WebResult[]): { org: Org; isNew: boolean } | null {
-  const name = plainName(found.name);
-  const text = results.map((r) => `${r.title} ${r.url} ${r.content}`).join(" ");
-  if (!name || !plainName(text).includes(name)) return null;
-
-  let host = hostOf(found.website);
-  if (host && (SHARED_HOSTS.test(host) || !text.toLowerCase().includes(host))) host = null;
+  if (!mentionedIn(found.name, results)) return null;
+  const host = trustedHost(found.website, results);
   const known = findSameOrg(city, found.name, host);
   if (known) return { org: known, isNew: false };
   return { org: createOrg({ ...found, website: host ? found.website : null, city: city.slug, source: "web" }), isNew: true };
@@ -350,11 +401,12 @@ const AnswerSchema = z.object({
   suggestions: z.array(z.string()).describe("2-3 short next questions the person might ask"),
 });
 
-export async function answerQuestion(city: City, question: string, searches: string[]) {
+/** Answer a chat question. With save: false (a city over the daily limit) nothing is written: orgs found on the web are listed but not added. */
+export async function answerQuestion(city: City, question: string, searches: string[], { save = true } = {}) {
   const place = placeName(city);
   const results = await searchAll(searches.length ? searches.slice(0, 3) : [`${place} ${question}`]);
-  const orgs = listOrgs(city.slug);
-  const signals = listSignals({ city: city.slug, limit: 60 });
+  const orgs = save ? listOrgs(city.slug) : [];
+  const signals = save ? listSignals({ city: city.slug, limit: 60 }) : [];
   const signalText = signals
     .map((s) => `- id=${s.id} [${s.kind}/${s.urgency}] ${s.title}: ${s.summary} (topics: ${s.topics.join(", ")}; orgs: ${s.orgs.map((o) => o.slug).join(", ") || "none"})`)
     .join("\n");
@@ -364,13 +416,17 @@ export async function answerQuestion(city: City, question: string, searches: str
 If the person asks to see or narrow down signals or organizations, pick the matching ones and keep the answer to a sentence or two. Treat limits like "only policy" or "just urgent" strictly: each signal's [kind/urgency] must match. Recommend directory orgs only by slug from the directory, and put other fitting orgs from the web results in found_orgs. The directory is a partial list, so never suggest it is everyone working on an issue, and don't comment on what it has or lacks. Directory and found orgs are shown together as one list under your answer, so never describe them as separate groups, and summarize instead of describing each one. Leave out government agencies, and groups that don't serve the place, from found_orgs. Cite web sources you used. Say plainly when the evidence is thin.`,
     `Question: ${question}\n\nDirectory:\n${orgDirectory(orgs) || "(empty so far)"}\n\nRecent signals:\n${signalText || "(none yet)"}\n\nLive web results (Tavily):\n${webResultsText(results)}`
   );
-  const fits = new Map<string, { slug: string; name: string; why: string }>();
+  const fits = new Map<string, { slug: string; name: string; why: string; website?: string | null }>();
   for (const r of out.recommended_orgs) {
     const o = orgs.find((x) => x.slug === r.slug);
     if (o) fits.set(o.slug, { slug: o.slug, name: o.name, why: r.why });
   }
   let newOrgs = 0;
   for (const { why, ...found } of out.found_orgs) {
+    if (!save) {
+      if (mentionedIn(found.name, results)) fits.set(`web:${found.name}`, { slug: "", name: found.name, why, website: trustedHost(found.website, results) ? found.website : null });
+      continue;
+    }
     const saved = saveFoundOrg(city, found, results);
     if (!saved) continue;
     if (saved.isNew) newOrgs++;

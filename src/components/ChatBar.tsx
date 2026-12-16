@@ -11,7 +11,8 @@ type Message = {
   followUp?: boolean;
   suggestions?: string[];
   signals?: Signal[];
-  orgs?: { slug: string; name: string; why: string }[];
+  // slug is empty for orgs that aren't saved (a city over the daily limit); they link to their own site if known.
+  orgs?: { slug: string; name: string; why: string; website?: string | null }[];
   sources?: { title: string; url: string }[];
 };
 
@@ -144,8 +145,15 @@ function Reply({ m }: { m: Message }) {
           <div className="mb-1 text-xs font-semibold text-ink/70">Organizations to talk to</div>
           <ul className="space-y-1 text-sm">
             {m.orgs.map((o) => (
-              <li key={o.slug}>
-                <Link href={`/orgs/${o.slug}`} className="font-medium text-forest hover:underline">{o.name}</Link>: {o.why}
+              <li key={o.slug || o.name}>
+                {o.slug ? (
+                  <Link href={`/orgs/${o.slug}`} className="font-medium text-forest hover:underline">{o.name}</Link>
+                ) : o.website ? (
+                  <a href={o.website} target="_blank" rel="noreferrer" className="font-medium text-forest hover:underline">{o.name}</a>
+                ) : (
+                  <span className="font-medium text-forest">{o.name}</span>
+                )}
+                : {o.why}
               </li>
             ))}
           </ul>

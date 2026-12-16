@@ -1,6 +1,6 @@
 # CivicPulse: Event Response Spec
 
-**Status:** Draft v2 · Dec 16, 2026 · Owner: Karen
+**Status:** Draft v3 · Dec 16, 2026 · Owner: Karen
 **Code checked against:** Surbhit's commit `0c8ad4d` ("Support any city through a chat bar, with SF extras") on branch `any-city-chat`, pushed Dec 16. Not yet merged into `main`.
 **Ground rules:** Karen's thesis (section 1) decides what the product does and what comes first. Surbhit's styling and UI choices stay. Where his code and the thesis point different ways, it's listed in section 4b for Karen to decide.
 
@@ -64,7 +64,7 @@ These were open questions. The spec assumes the defaults below. Each one is easy
 ### Feature status
 | Feature | Status |
 |---|---|
-| F0 Your city | **Mostly built.** City via chat, auto first refresh, SF extras, per-day cap. Missing: incident-focused searches, browser location, neighborhood lists. |
+| F0 Your city | **Mostly built.** City via chat, auto first refresh, SF extras, incident searches, civil rights directory group, answers even over the city cap. Missing: browser location, neighborhood lists. |
 | F1 Event pages | **Not built.** The feed shows single articles. Nothing groups them into events. |
 | F2 Who's responding | **Partly built.** Articles link to orgs with a one-line reason. No response types, quotes or evidence rule. |
 | F3 How can I help | **Not built.** The chat asks whether you want to fund, volunteer or get help, but there's no actions panel. |
@@ -75,11 +75,17 @@ These were open questions. The spec assumes the defaults below. Each one is easy
 | F8 Trust and safety | **Partly.** The chat cites sources, only shows sources it actually searched, and says when evidence is thin. No evidence-before-badge rule, accounts split or reporting yet. |
 | F9 Multilingual | Not built |
 
-### Where the code and the thesis differ (for Karen to decide)
+### Where the code and the thesis differed
+
+Karen decided Dec 16: build 1, 2 and 4 (done, below). 3 is still open. 5 needs no change.
+
 1. **What the feed watches.** The thesis is about incidents and breaking policy (attacks, shootings, enforcement actions, hate crimes). The code's searches are about nonprofit news, funding and budgets over the past month, so neither scenario A nor B would show up in a city feed today. **Proposed:** add incident searches (hate crime, police or agent shooting, immigration enforcement, protest, eviction, and so on) from the last 72 hours to `queriesFor`, alongside his.
+   **✅ Done Dec 16.** Each refresh now also runs six incident searches for the city (hate crime, police shooting or use of force, ICE or federal agent arrests, protests and vigils, eviction and displacement, community violence), limited to the last 72 hours, in `incidentQueriesFor` in `src/lib/ai.ts`. Incidents get their own share of the article list so nonprofit news can't crowd them out. Claude keeps them, describes them neutrally, attributes disputed claims and adds no personal details about victims. Tested on Oakland: the first refresh picked up a shooting, ICE arrest testimony, and Oakland rallies after the NYC subway attack.
 2. **Which issues the directory looks for.** The nine issue areas are services (housing, food, health…). Civil rights, Asian American and other ethnic community groups, police accountability, legal aid and victim services are missing, and those are the orgs that respond to incidents. **Proposed:** add a fourth issue group.
+   **✅ Done Dec 16.** A fourth group searches civil rights, racial justice and hate crime response; police accountability, legal aid and know-your-rights; victim services and community safety; and Asian American, Black, Latino and other cultural community organizations. Tested on Oakland: 33 of 168 orgs found were in these areas (Stop AAPI Hate, Asian Pacific Islander Legal Outreach, East Bay Community Law Center and others).
 3. **"Add your org" removed.** The thesis needs orgs to post their own responses (F7) and to add themselves where the web is thin (small cities). **Proposed:** bring back a self-serve path as part of F7, styled like his UI. "Post an update" already exists to build on.
 4. **New-city cap.** 20 new cities a day protects costs, but the thesis says every city must work. **Proposed:** keep the cap for *saving* cities, but when it's hit, still answer the question from a live search without adding the city, instead of returning an error.
+   **✅ Done Dec 16.** When the limit is reached, the chat still answers from a live search. Nothing is saved: no city, no orgs. Orgs in the answer link to their own websites (when the results confirm the site) instead of CivicPulse profiles, and the answer ends with a note that the city isn't saved yet. (`CityLimitError` and `unsavedCity` in `src/lib/db.ts`, `answerQuestion(..., { save: false })`.) Tested with the limit set to 0: a Tucson question got a full answer, and nothing was written to the database.
 5. **Funder Q&A removed.** Fine under the thesis (public first). Funders can use the chat, and the For funders page keeps urgent signals and posted needs.
 
 ## 5. Example scenarios
@@ -123,7 +129,7 @@ Priority: **P0** = needed for the demo, **P1** = needed for a real launch, **P2*
 - Works for any US city, including one with no data yet (cold start, below)
 
 **Cold start: a city with no data**
-1. On first visit, run a live city sweep. **Built today:** the automatic first refresh (5 general searches, past month) plus the directory builder (nine service issue areas). **To add:** Tavily `search` (news, last 7 days) for "[city] [issue]" across incident issues (police, immigration enforcement, hate crime, eviction, protest, shooting, school closures, and so on), and a civil rights / community safety issue group in the directory builder
+1. On first visit, run a live city sweep. **Built today:** the automatic first refresh (5 general searches, past month) plus the directory builder (nine service issue areas). **Built Dec 16:** six incident searches over the last 72 hours, and a civil rights / community safety issue group in the directory builder. **Still to add:** more incident issues (school closures and so on) as they come up
 2. Claude groups the results into events (F1), the same as everywhere else
 3. For the top events, run response discovery (F2), which finds and adds that city's orgs to the directory
 4. Show a progress state ("Reading the news in Tucson…") and fill events in as they're ready, instead of making the user wait for everything
@@ -413,7 +419,7 @@ Every Claude output uses structured outputs and must include source ids for each
 ### Phase 0: Demo (about 2 to 3 days)
 Goal: show Scenarios A, B and C end to end, live, in SF **and** in a city with no data.
 - ✅ Done (Surbhit): any city through the chat, auto first refresh, directory builder, SF extras, chat bar, new styling
-- F0 gaps: incident searches in `queriesFor`, civil rights / community safety issue group in the directory builder, answer-without-saving when the city cap is hit
+- ✅ Done Dec 16: incident searches, civil rights / community safety issue group, answer-without-saving when the city cap is hit
 - F1 Event pages (detection on the Refresh button and on cold start, no cron yet)
 - F2 Who's responding (statement, action and policy badges; related work from the directory)
 - F3 How can I help (donate and attend from org pages; Speak up with jurisdiction; no victim funds)
