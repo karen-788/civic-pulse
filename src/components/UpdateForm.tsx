@@ -24,7 +24,7 @@ export default function UpdateForm({ slug, needs }: { slug: string; needs: strin
     setBusy(false);
     if (!r.ok) return setMsg(j.error);
     setText("");
-    setMsg(j.tags ? `Posted. Claude tagged it as “${j.tags.update_type}” (${j.tags.urgency} urgency) so the right funders see it.` : "Saved.");
+    setMsg(j.tags ? `Posted. Claude tagged it as “${j.tags.update_type}” (${j.tags.urgency} urgency) so the right people see it.` : "Saved.");
     router.refresh();
   }
 
@@ -55,7 +55,7 @@ export default function UpdateForm({ slug, needs }: { slug: string; needs: strin
       </div>
       <div className="flex items-center gap-3">
         <button disabled={busy} className="btn">
-          {busy ? "Claude is tagging…" : "Post"}
+          {busy ? "Tagging…" : "Post"}
         </button>
         {msg && <span className="text-xs text-ink/75">{msg}</span>}
       </div>

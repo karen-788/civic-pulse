@@ -15,7 +15,7 @@ Nonprofits doing great work are hard to see. Funders, partners and residents don
 | **Post an update** | | Tags a plain-text update (new program, funding change, need) with type, urgency and topics so the right funders see it |
 | **Chat bar** | Live `search` research on the question | Works out the city or area (required), asks follow-up questions when they'd change the answer, then replies with matching signals, orgs and sources, and adds new orgs it finds to the directory |
 
-Pages: **Pulse** (feed), **Organizations** (directory), **Policy tracker** (kanban by stage, SF only), **For funders** (urgent signals, posted needs). There are no manual filters: ask the chat to narrow things down.
+Pages: **Pulse** (feed), **Organizations** (directory), **Policy tracker** (grouped by stage, SF only). There are no manual filters: ask the chat to narrow things down.
 
 ## Cities
 Name any city or area in the chat. A new one is added to the database and runs its first web search automatically; its link is `/?city=austin-texas`. San Francisco also has hand-written searches, a starter directory and the policy tracker.

@@ -13,7 +13,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   const st = stats(city.slug);
 
   return (
-    <div className="space-y-8">
+    <div className="group/pulse space-y-8">
       <section className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
           <h1 className="display">What&apos;s changing in <em>{city.name}</em></h1>
@@ -25,12 +25,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <RefreshButton key={city.slug} city={city.slug} cityName={city.name} auto={!city.refreshed_at} />
       </section>
 
-      <section className="grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-cream sm:grid-cols-5">
+      <section className="grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-center text-cream sm:grid-cols-4">
         {[
           ["Organizations", st.orgs],
           ["Policy signals", st.policies],
           ["News signals", st.news],
-          ["Org updates", st.updates],
           ["Urgent", st.urgent],
         ].map(([l, n]) => (
           <div key={l}>
@@ -43,8 +42,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
       <section className="space-y-4">
         {signals.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-ink/30 p-10 text-center text-ink/70">
-            No signals yet. Press <span className="font-medium text-ink/75">Refresh from the live web</span> to pull this month&apos;s
-            news and policy with Tavily and let Claude sort it.
+            {/* The refresh button is aria-busy while a search runs, which swaps the hint for the spinner. */}
+            <div role="status" className="hidden justify-center group-has-[[aria-busy=true]]/pulse:flex">
+              <span className="h-10 w-10 animate-spin rounded-full border-4 border-sand border-t-forest motion-reduce:[animation-duration:3s]" />
+              <span className="sr-only">Finding news and policy for {city.name}</span>
+            </div>
+            <p className="group-has-[[aria-busy=true]]/pulse:hidden">
+              No signals yet. Press <span className="font-medium text-ink/75">Refresh from the live web</span> to pull this month&apos;s news
+              and policy with Tavily and let Claude sort it.
+            </p>
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">

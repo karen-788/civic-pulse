@@ -51,6 +51,13 @@ function orgDirectory(orgs: Org[]) {
 // ---------------------------------------------------------------------------
 
 function queriesFor(c: City) {
+  const place = placeName(c);
+  const byIssue = [
+    `${place} homelessness shelter affordable housing news`,
+    `${place} food bank health clinic services news`,
+    `${place} schools youth programs funding news`,
+    `${place} immigrants seniors community services news`,
+  ];
   if (c.slug === SF_SLUG) {
     return [
       "San Francisco nonprofit community organization news",
@@ -58,15 +65,16 @@ function queriesFor(c: City) {
       "San Francisco city budget cuts community programs",
       "California bill nonprofits passed legislature",
       "San Francisco community organization launches new program",
+      ...byIssue,
     ];
   }
-  const place = placeName(c);
   return [
     `${place} nonprofit community organization news`,
     `${place} ${c.gov_body} nonprofits funding`,
     `${place} budget cuts community programs`,
     `${c.legislature} bill nonprofits`,
     `${place} community organization launches new program`,
+    ...byIssue,
   ];
 }
 
@@ -98,13 +106,23 @@ const TriageSchema = z.object({
   ),
 });
 
+const ARTICLES_PER_BATCH = 20;
+
+/** Two outlets often cover one story; headlines that share most of their words count as the same one. */
+function sameStory(a: string, b: string) {
+  const words = (s: string) => new Set(plainName(s).split(" ").filter((w) => w.length > 3));
+  const [x, y] = [words(a), words(b)];
+  const shared = [...x].filter((w) => y.has(w)).length;
+  return shared >= 3 && shared / Math.min(x.size, y.size) >= 0.7;
+}
+
 export async function refreshFromWeb(city: City) {
   const queries = queriesFor(city);
   const place = placeName(city);
   const client = tvly();
   const searches = await Promise.all(
     queries.map((q) =>
-      client.search(q, { topic: "news", timeRange: "month", maxResults: 6, searchDepth: "advanced" }).catch(() => null)
+      client.search(q, { topic: "news", timeRange: "month", maxResults: 8, searchDepth: "advanced" }).catch(() => null)
     )
   );
   if (searches.every((s) => !s)) throw new Error("Tavily search failed. Try again in a minute.");
@@ -115,32 +133,41 @@ export async function refreshFromWeb(city: City) {
       if (seen.has(r.url) || signalExists(city.slug, r.url)) return false;
       seen.add(r.url);
       return true;
-    })
-    .slice(0, 20);
+    });
 
   if (!articles.length) return { searched: queries.length, articles: 0, added: 0, newOrgs: 0 };
 
   const orgs = listOrgs(city.slug);
-  const list = articles
-    .map((a, i) => `[${i}] ${a.title}\nURL: ${a.url}\nPublished: ${a.publishedDate ?? "unknown"}\n${a.content}`)
-    .join("\n\n");
+  const titles = listSignals({ city: city.slug }).map((s) => s.title);
+  const list = (batch: typeof articles) =>
+    batch.map((a, i) => `[${i}] ${a.title}\nURL: ${a.url}\nPublished: ${a.publishedDate ?? "unknown"}\n${a.content}`).join("\n\n");
 
-  const out = await claudeJSON(
-    TriageSchema,
-    `You maintain CivicPulse, a live directory of community organizations and nonprofits in ${place}.
+  // Read every article, in batches small enough for Claude to consider each one.
+  const batches = Array.from({ length: Math.ceil(articles.length / ARTICLES_PER_BATCH) }, (_, i) =>
+    articles.slice(i * ARTICLES_PER_BATCH, (i + 1) * ARTICLES_PER_BATCH)
+  );
+  const triaged = await Promise.all(
+    batches.map(async (batch) => {
+      const out = await claudeJSON(
+        TriageSchema,
+        `You maintain CivicPulse, a live directory of community organizations and nonprofits in ${place}.
 You read fresh news found by web search and turn the relevant pieces into "signals" for residents, nonprofits and funders.
 Keep only articles that matter to ${place} community organizations, the people they serve, or their funding: local programs, service changes, funding news, and laws or budget decisions (city, county, state or federal) that affect nonprofits. Skip anything else, including national stories with no local angle.
 Link a signal to a directory org only when the article names it or the org clearly works on that issue in that neighborhood; say why in the reason.
+When several articles cover the same story, keep only the best source. Skip stories already in the feed.
 Be factual: use only what the article says.`,
-    `Directory:\n${orgDirectory(orgs)}\n\nArticles:\n\n${list}`,
-    "medium"
+        `Directory:\n${orgDirectory(orgs)}\n\nAlready in the feed:\n${titles.map((t) => `- ${t}`).join("\n") || "(nothing yet)"}\n\nArticles:\n\n${list(batch)}`,
+        "medium"
+      );
+      return out.signals.map((signal) => ({ signal, article: batch[signal.article_index] }));
+    })
   );
 
   let added = 0;
   let newOrgs = 0;
-  for (const s of out.signals) {
-    const a = articles[s.article_index];
-    if (!a) continue;
+  for (const { signal: s, article: a } of triaged.flat()) {
+    if (!a || titles.some((t) => sameStory(t, s.title))) continue;
+    titles.push(s.title);
     const links: { orgId: number; reason: string }[] = [];
     for (const r of s.related_org_slugs) {
       const o = orgs.find((x) => x.slug === r.slug);
@@ -359,8 +386,9 @@ export async function answerQuestion(city: City, question: string, searches: str
     .join("\n");
   const out = await claudeJSON(
     AnswerSchema,
-    `You answer questions for residents, nonprofits and funders in ${place}. Answer from the CivicPulse directory and signals first, using live web results to fill gaps.
-If the person asks to see or narrow down signals or organizations, pick the matching ones and keep the answer to a sentence or two. Treat limits like "only policy" or "just urgent" strictly: each signal's [kind/urgency] must match. Recommend directory orgs only by slug from the directory, and put other fitting orgs from the web results in found_orgs. The directory is a partial list, so never suggest it is everyone working on an issue, and don't comment on what it has or lacks. Directory and found orgs are shown together as one list under your answer, so never describe them as separate groups, and summarize instead of describing each one. Leave out government agencies, and groups that don't serve the place, from found_orgs. Cite web sources you used. Say plainly when the evidence is thin.`,
+    `You answer questions for residents, nonprofits and funders in ${place}. Use the directory and signals below first, and the web results to fill gaps.
+If the person asks to see or narrow down signals or organizations, pick the matching ones and keep the answer to a sentence or two. Treat limits like "only policy" or "just urgent" strictly: each signal's [kind/urgency] must match. Recommend directory orgs only by slug from the directory, and put other fitting orgs from the web results in found_orgs. The directory is a partial list, so never suggest it is everyone working on an issue. Directory and found orgs are shown together as one list under your answer, so never describe them as separate groups, and summarize instead of describing each one. Leave out government agencies, and groups that don't serve the place, from found_orgs. Cite web sources you used.
+Start with the answer itself. The reader doesn't know how this app works, so never mention CivicPulse, signals, the directory, search or web results, or say what any of them has or lacks. Where something is uncertain, old or only one person's claim, say that about the fact itself, e.g. "The shelter's hours may have changed, so call first" or "according to the city's website".`,
     `Question: ${question}\n\nDirectory:\n${orgDirectory(orgs) || "(empty so far)"}\n\nRecent signals:\n${signalText || "(none yet)"}\n\nLive web results (Tavily):\n${webResultsText(results)}`
   );
   const fits = new Map<string, { slug: string; name: string; why: string }>();

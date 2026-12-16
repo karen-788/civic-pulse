@@ -12,13 +12,13 @@ function when(s: Signal) {
   return isNaN(+t) ? "" : t.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-export default function SignalCard({ s, hideOrgs }: { s: Signal; hideOrgs?: boolean }) {
+export default function SignalCard({ s, hideOrgs, hideStage }: { s: Signal; hideOrgs?: boolean; hideStage?: boolean }) {
   const k = KIND[s.kind];
   return (
     <article className="card">
       <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs">
-        <span className={`rounded-full px-2.5 py-0.5 font-semibold ${k.cls}`}>{k.label}</span>
-        {s.policy_status && <span className="pill">{s.policy_status}</span>}
+        {!hideStage && <span className={`rounded-full px-2.5 py-0.5 font-semibold ${k.cls}`}>{k.label}</span>}
+        {s.policy_status && !hideStage && <span className="pill">{s.policy_status}</span>}
         {s.update_type && <span className="pill">{s.update_type}</span>}
         {s.urgency === "high" && <span className="rounded-full bg-coral px-2.5 py-0.5 font-semibold text-ink">Urgent</span>}
         <span className="text-ink/60">
@@ -54,7 +54,6 @@ export default function SignalCard({ s, hideOrgs }: { s: Signal; hideOrgs?: bool
             #{t}
           </span>
         ))}
-        {s.created_by === "tavily+claude" && <span className="ml-auto text-ink/60">found by Tavily · read by Claude</span>}
       </div>
     </article>
   );

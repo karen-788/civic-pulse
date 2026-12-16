@@ -10,7 +10,6 @@ export default function Header({ cities, sfSlug }: { cities: Record<string, stri
     ["/", "Pulse"],
     ["/orgs", "Organizations"],
     ...(slug === sfSlug ? [["/policies", "Policy tracker"]] : []),
-    ["/funders", "For funders"],
   ];
   const q = name ? `?city=${slug}` : "";
 

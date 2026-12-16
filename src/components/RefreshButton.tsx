@@ -3,10 +3,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 const stepsFor = (cityName: string) => [
-  `Tavily is searching this month's ${cityName} news…`,
-  "Tavily is scanning local and state policy coverage…",
-  "Claude is reading the articles…",
-  "Claude is finding local organizations…",
+  `Searching this month's ${cityName} news…`,
+  "Scanning local and state policy coverage…",
+  "Reading the articles…",
+  "Finding local organizations…",
   "Adding newly discovered orgs to the directory…",
 ];
 
@@ -15,7 +15,8 @@ export default function RefreshButton({ city, cityName, auto }: { city: string; 
   const steps = stepsFor(cityName);
   const started = useRef(false);
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  // Starts busy for a new city so the page opens on the spinner, not the "press refresh" hint.
+  const [busy, setBusy] = useState(auto);
   const [step, setStep] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -56,6 +57,7 @@ export default function RefreshButton({ city, cityName, auto }: { city: string; 
       <button
         onClick={() => run()}
         disabled={busy}
+        aria-busy={busy}
         className="btn"
       >
         {busy ? "Refreshing…" : "Refresh from the live web"}

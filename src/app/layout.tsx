@@ -27,9 +27,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ChatBar cities={cities} />
         </Suspense>
         <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">{children}</main>
-        <footer className="mx-auto max-w-6xl px-6 pb-10 text-xs text-ink/70">
-          Live news and policy found with Tavily search, read and linked by Claude.
-        </footer>
       </body>
     </html>
   );

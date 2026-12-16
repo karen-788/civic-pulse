@@ -370,7 +370,6 @@ export function stats(city: string) {
     orgs: one("SELECT COUNT(*) AS n FROM orgs WHERE city = ?"),
     news: one("SELECT COUNT(*) AS n FROM signals WHERE city = ? AND kind = 'news'"),
     policies: one("SELECT COUNT(*) AS n FROM signals WHERE city = ? AND kind = 'policy'"),
-    updates: one("SELECT COUNT(*) AS n FROM signals WHERE city = ? AND kind = 'org_update'"),
     urgent: one("SELECT COUNT(*) AS n FROM signals WHERE city = ? AND urgency = 'high'"),
   };
 }
