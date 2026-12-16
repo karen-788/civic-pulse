@@ -14,7 +14,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
 
   return (
     <div className="group/pulse space-y-8">
-      <section className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+      <section className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl">
           <h1 className="display">What&apos;s changing in <em>{city.name}</em></h1>
           <p className="mt-4 text-lg text-ink/75">
@@ -25,7 +25,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <RefreshButton key={city.slug} city={city.slug} cityName={city.name} auto={!city.refreshed_at} />
       </section>
 
-      <section className="grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-center text-cream sm:grid-cols-4">
+      <section className="grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-center text-cream lg:grid-cols-4">
         {[
           ["Organizations", st.orgs],
           ["Policy signals", st.policies],
@@ -53,7 +53,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
             </p>
           </div>
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 lg:grid-cols-2">
             {signals.map((s) => (
               <SignalCard key={s.id} s={s} />
             ))}

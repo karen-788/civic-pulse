@@ -19,7 +19,7 @@ export default async function Orgs({ searchParams }: { searchParams: Promise<{ c
         <p className="mt-4 text-lg text-ink/75">Who&apos;s doing the work in {city.name}. The list grows as Claude finds orgs in the news, on the web and through your questions.</p>
       </div>
       {orgs.length === 0 && <p className="text-ink/70">No organizations yet. They appear as Claude finds them.</p>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-2">
         {orgs.map((o) => (
           <Link key={o.slug} href={`/orgs/${o.slug}?city=${city.slug}`} className="card flex flex-col hover:border-ink">
             <div className="flex items-start justify-between gap-2">

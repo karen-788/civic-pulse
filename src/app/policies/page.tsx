@@ -21,11 +21,11 @@ export default async function Policies({ searchParams }: { searchParams: Promise
       </div>
       {policies.length === 0 && <p className="text-ink/70">No policy signals yet. Refresh from the Pulse page.</p>}
       {cols.map(({ c, items }) => (
-        <section key={c} className="grid gap-4 border-t border-ink/20 pt-6 lg:grid-cols-[11rem_1fr] lg:gap-8">
+        <section key={c} className="grid gap-4 border-t border-ink/20 pt-6 lg:grid-cols-[9rem_1fr] lg:gap-6">
           <h2 className="heading first-letter:uppercase lg:sticky lg:top-24 lg:self-start">
             {c} <span className="text-ink/60">({items.length})</span>
           </h2>
-          <div className="grid items-start gap-3 md:grid-cols-2">
+          <div className="grid items-start gap-3 xl:grid-cols-2">
             {items.map((s) => (
               <SignalCard key={s.id} s={s} hideStage />
             ))}

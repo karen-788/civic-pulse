@@ -1,42 +1,32 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import Logo from "./Logo";
 
-export default function Header({ cities, sfSlug }: { cities: Record<string, string>; sfSlug: string }) {
+/** Logo, city and About. The Pulse / Organizations / Policy tabs sit on the left side of the page (SectionNav). */
+export default function Header({ cities }: { cities: Record<string, string> }) {
   const slug = useSearchParams().get("city") ?? "";
   const pathname = usePathname();
   const name = cities[slug];
-  const nav = [
-    ["/", "Pulse"],
-    ["/orgs", "Organizations"],
-    ...(slug === sfSlug ? [["/policies", "Policy tracker"]] : []),
-  ];
   const q = name ? `?city=${slug}` : "";
 
   return (
     <header className="z-10 px-4 pt-3 sm:sticky sm:top-0 sm:px-6">
-      <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-8 gap-y-2 rounded-xl border border-sand bg-cream px-3 py-3 sm:px-5">
-        <Link href={`/${q}`} className="flex items-center gap-2 text-lg font-bold tracking-tight">
-          <span className="h-2.5 w-2.5 rounded-full bg-coral" />
-          CivicPulse {name && <span className="font-serif text-xl font-normal italic">{name}</span>}
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-2 rounded-xl border border-sand bg-cream px-3 py-3 sm:px-5">
+        <Link href={`/${q}`} aria-label="CivicPulse home" className="flex items-center gap-2 text-lg font-bold tracking-tight">
+          <Logo className="h-8 w-8 shrink-0" />
+          <span>
+            Civic <span className="text-coral">Pulse</span>
+          </span>
+          {name && <span className="font-serif text-xl font-normal italic">{name}</span>}
         </Link>
-        {name && (
-          <nav className="flex max-w-full overflow-x-auto rounded-full bg-sand p-1 text-[13px] font-semibold sm:gap-1 sm:text-sm">
-            {nav.map(([href, label]) => {
-              const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-              return (
-                <Link
-                  key={href}
-                  href={`${href}${q}`}
-                  aria-current={active ? "page" : undefined}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 sm:px-3 ${active ? "bg-cream text-ink" : "text-ink/75 hover:text-ink"}`}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-          </nav>
-        )}
+        <Link
+          href={`/about${q}`}
+          aria-current={pathname === "/about" ? "page" : undefined}
+          className={`rounded-full px-3 py-1 text-[13px] font-semibold sm:text-sm ${pathname === "/about" ? "bg-sand text-ink" : "text-ink/75 hover:text-ink"}`}
+        >
+          About
+        </Link>
       </div>
     </header>
   );

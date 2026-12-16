@@ -1,145 +1,115 @@
 "use client";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import type { Signal } from "@/lib/db";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { useChat, type Message } from "./ChatContext";
 import SignalCard from "./SignalCard";
-
-type Message = {
-  role: "user" | "assistant";
-  text: string;
-  followUp?: boolean;
-  suggestions?: string[];
-  signals?: Signal[];
-  // slug is empty for orgs that aren't saved (a city over the daily limit); they link to their own site if known.
-  orgs?: { slug: string; name: string; why: string; website?: string | null }[];
-  sources?: { title: string; url: string }[];
-};
 
 const STARTERS = ["Who works on food insecurity?", "What policy changes should nonprofits watch?", "Which groups need volunteers or funding?"];
 
-export default function ChatBar({ cities }: { cities: Record<string, string> }) {
-  const router = useRouter();
-  const slug = useSearchParams().get("city") ?? "";
-  const cityName = cities[slug] ?? "";
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+/** The chat, in the right third of the page. Each answer shows its orgs, updates and sources inside the chat. */
+export default function ChatBar() {
+  const { messages, busy, err, text, setText, send, cityName } = useChat();
+  const listRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Show a reply from its first line; long answers would otherwise open at the end.
-    lastRef.current?.scrollIntoView({ block: messages.at(-1)?.role === "assistant" ? "start" : "nearest" });
+    // Scroll inside the panel only, so the page itself stays put. Show a reply from its first line.
+    const list = listRef.current;
+    const last = lastRef.current;
+    if (!list || !last) return;
+    list.scrollTop = messages.at(-1)?.role === "assistant" ? last.offsetTop - list.offsetTop : list.scrollHeight;
   }, [messages, busy]);
-
-  async function send(message: string) {
-    if (!message.trim() || busy) return;
-    const next: Message[] = [...messages, { role: "user", text: message.trim() }];
-    setMessages(next);
-    setText("");
-    setErr(null);
-    setBusy(true);
-    try {
-      const r = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          messages: next.map(({ role, text, followUp }) => ({ role, text, followUp })),
-          city: cityName ? slug : undefined,
-        }),
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error);
-      setMessages([...next, { ...j, role: "assistant", followUp: j.type === "follow_up" }]);
-      if (j.city && j.city.slug !== slug) {
-        router.push(`/?city=${j.city.slug}`);
-        router.refresh();
-      } else if (j.newOrgs) {
-        router.refresh();
-      }
-    } catch (e) {
-      // Put the message back so it can be sent again.
-      setMessages(messages);
-      setText(message);
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const last = messages.at(-1);
   const suggestions = busy ? [] : last ? (last.suggestions ?? []) : STARTERS;
 
   return (
-    <section aria-label="Ask CivicPulse" className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
-      {!cityName && messages.length === 0 && (
-        <div className="mx-auto max-w-3xl pb-10 pt-16 text-center sm:pt-24">
-          <h1 className="font-serif text-6xl leading-[0.95] tracking-[-0.03em] sm:text-8xl">
-            See who&apos;s helping <em className="block">in your city.</em>
-          </h1>
-          <p className="mx-auto mt-6 max-w-md text-lg font-medium text-ink">Ask about local groups, the news and policy affecting them, or what they need.</p>
+    <section
+      aria-label="Ask CivicPulse"
+      className="flex flex-col gap-3 rounded-2xl border-2 border-ink bg-cream p-4 sm:p-5 md:max-h-[calc(100vh-7rem)]"
+    >
+      <h2 className="font-serif text-2xl leading-none tracking-[-0.02em]">Ask CivicPulse</h2>
+      {messages.length > 0 && (
+        <div ref={listRef} className="relative max-h-[60vh] min-h-0 flex-1 space-y-5 overflow-y-auto md:max-h-none" aria-live="polite">
+          {messages.map((m, i) => (
+            <div key={i} ref={i === messages.length - 1 ? lastRef : undefined}>
+              {m.role === "user" ? (
+                <p className="ml-auto w-fit max-w-[85%] whitespace-pre-line rounded-2xl bg-forest px-4 py-2 text-cream">{m.text}</p>
+              ) : (
+                <Reply m={m} />
+              )}
+            </div>
+          ))}
+          {busy && <p className="text-sm text-ink/70">Looking into it. Searching the live web can take up to a minute…</p>}
         </div>
       )}
-      <div className="mx-auto max-w-3xl space-y-3 rounded-2xl border-2 border-ink bg-cream p-4 sm:p-5">
-        {messages.length > 0 && (
-          <div className="max-h-[60vh] space-y-4 overflow-y-auto" aria-live="polite">
-            {messages.map((m, i) => (
-              <div key={i} className="scroll-mt-24" ref={i === messages.length - 1 ? lastRef : undefined}>
-                {m.role === "user" ? (
-                  <p className="ml-auto w-fit max-w-[80%] whitespace-pre-line rounded-2xl bg-forest px-4 py-2 text-cream">{m.text}</p>
-                ) : (
-                  <Reply m={m} />
-                )}
-              </div>
-            ))}
-            {busy && <p className="text-sm text-ink/70">Looking into it. Searching the live web can take up to a minute…</p>}
-          </div>
-        )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            send(text);
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(text);
+        }}
+        className="flex items-end gap-2"
+      >
+        {/* Wraps and grows with the text so the prompt and long questions show in full. Enter sends; Shift+Enter adds a line. */}
+        <textarea
+          aria-label="Message"
+          rows={2}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send(text);
+            }
           }}
-          className="flex gap-2"
-        >
-          <input
-            aria-label="Message"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={last?.followUp ? "Type your answer" : cityName ? `Ask about ${cityName}, or another city` : "Ask anything about local groups, news, policy or needs"}
-            className="min-w-0 flex-1 rounded-lg border border-ink/30 bg-cream px-4 py-2.5 placeholder:text-ink/60"
-          />
-          <button disabled={busy || !text.trim()} className="btn">
-            {busy ? "Working…" : "Send"}
-          </button>
-        </form>
-        {suggestions.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {suggestions.map((s) => (
-              <button key={s} onClick={() => send(s)} className="rounded-full bg-sand px-3 py-1.5 text-left text-sm font-medium text-ink/75 hover:bg-lilac hover:text-ink">
-                {s}
-              </button>
-            ))}
-          </div>
-        )}
-        {err && <p role="alert" className="text-sm font-medium text-[#b3261e]">{err}</p>}
-      </div>
+          placeholder={last?.followUp ? "Type your answer" : cityName ? `Ask about ${cityName}, or another city` : "Ask about local groups, news, policy or needs"}
+          className="max-h-48 min-h-[3.25rem] min-w-0 flex-1 resize-none rounded-lg border border-ink/30 bg-cream px-4 py-2.5 leading-snug [field-sizing:content] placeholder:text-ink/60"
+        />
+        <button disabled={busy || !text.trim()} className="btn">
+          {busy ? "Working…" : "Send"}
+        </button>
+      </form>
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {suggestions.map((s) => (
+            <button key={s} onClick={() => send(s)} className="rounded-full bg-sand px-3 py-1.5 text-left text-sm font-medium text-ink/75 hover:bg-lilac hover:text-ink">
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+      {err && <p role="alert" className="text-sm font-medium text-[#b3261e]">{err}</p>}
     </section>
+  );
+}
+
+/** What CivicPulse is for. Shown under the chat on the landing page, before a city is picked. */
+export function AboutBlurb() {
+  const { messages, cityName } = useChat();
+  const home = usePathname() === "/";
+  if (!home || cityName || messages.length > 0) return null;
+  return (
+    <div className="mt-5 space-y-3 px-1 text-sm leading-relaxed text-ink/80">
+      <p>
+        When something happens in your city, like an attack, a shooting, a raid or a budget cut, the people who want to help often don&apos;t know who
+        to turn to. CivicPulse is a living database of the community organizations doing that work.
+      </p>
+      <p>
+        Ask about any city or issue. CivicPulse reads the live news and the web, finds the local groups that are responding, and shows what they
+        need and how you can help, with a source for everything.
+      </p>
+      <Link href="/about" className="inline-block font-semibold text-forest hover:underline">
+        About CivicPulse
+      </Link>
+    </div>
   );
 }
 
 function Reply({ m }: { m: Message }) {
   return (
     <div className="space-y-3">
-      <p className="max-w-3xl whitespace-pre-line leading-relaxed text-ink">{m.text}</p>
-      {!!m.signals?.length && (
-        <div className="grid gap-3 md:grid-cols-2">
-          {m.signals.map((s) => (
-            <SignalCard key={s.id} s={s} />
-          ))}
-        </div>
-      )}
+      <p className="whitespace-pre-line leading-relaxed text-ink">{m.text}</p>
       {!!m.orgs?.length && (
         <div>
           <div className="mb-1 text-xs font-semibold text-ink/70">Organizations to talk to</div>
@@ -157,6 +127,16 @@ function Reply({ m }: { m: Message }) {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {!!m.signals?.length && (
+        <div>
+          <div className="mb-1 text-xs font-semibold text-ink/70">Related updates</div>
+          <div className="grid gap-3">
+            {m.signals.map((s) => (
+              <SignalCard key={s.id} s={s} />
+            ))}
+          </div>
         </div>
       )}
       {!!m.sources?.length && (

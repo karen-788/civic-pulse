@@ -16,8 +16,8 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
   const external = signals.filter((s) => s.kind !== "org_update");
 
   return (
-    <div className="grid gap-8 lg:grid-cols-3">
-      <div className="space-y-4 lg:col-span-1">
+    <div className="grid gap-8 xl:grid-cols-3">
+      <div className="space-y-4">
         <div>
           <h1 className="display">{org.name}</h1>
           <div className="text-sm text-ink/70">{org.neighborhood}</div>
@@ -40,7 +40,7 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
         {org.source === "news" && <p className="text-xs text-ink/70">Claude added this org after finding it in the news. Is this you? Post an update to claim it.</p>}
         <UpdateForm slug={org.slug} needs={org.needs} />
       </div>
-      <div className="space-y-6 lg:col-span-2">
+      <div className="space-y-6 xl:col-span-2">
         <section className="space-y-3">
           <h2 className="heading">Updates from {org.name}</h2>
           {updates.length ? updates.map((s) => <SignalCard key={s.id} s={s} hideOrgs />) : <p className="text-sm text-ink/70">No updates posted yet.</p>}
