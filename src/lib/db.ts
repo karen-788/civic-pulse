@@ -3,8 +3,33 @@ import fs from "node:fs";
 import path from "node:path";
 import { SEED_ORGS } from "./seed";
 
+export const SF_SLUG = "san-francisco";
+
+export type City = {
+  slug: string;
+  name: string;
+  region: string;
+  country: string;
+  gov_body: string;
+  legislature: string;
+  refreshed_at: string | null;
+  discovered_at: string | null;
+  created_at: string;
+};
+
+export type Place = Pick<City, "name" | "region" | "country" | "gov_body" | "legislature">;
+
+const SF: Place = {
+  name: "San Francisco",
+  region: "California",
+  country: "United States",
+  gov_body: "Board of Supervisors",
+  legislature: "California State Legislature",
+};
+
 export type Org = {
   id: number;
+  city: string;
   slug: string;
   name: string;
   website: string | null;
@@ -21,6 +46,7 @@ export type SignalKind = "news" | "policy" | "org_update";
 
 export type Signal = {
   id: number;
+  city: string;
   kind: SignalKind;
   title: string;
   summary: string;
@@ -39,16 +65,76 @@ export type Signal = {
 
 const DB_PATH = path.join(process.cwd(), "data", "civicpulse.db");
 
+const SIGNAL_COLUMNS = `
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  city TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  url TEXT,
+  source_name TEXT,
+  published_at TEXT,
+  topics TEXT NOT NULL DEFAULT '[]',
+  urgency TEXT NOT NULL DEFAULT 'medium',
+  policy_status TEXT,
+  update_type TEXT,
+  impact TEXT,
+  created_by TEXT NOT NULL DEFAULT 'tavily+claude',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (city, url)
+`;
+
 declare global {
   var __civicDb: DatabaseSync | undefined;
+}
+
+const hasColumn = (d: DatabaseSync, table: string, column: string) =>
+  (d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
+
+/** Databases from before multi-city support hold only SF data, so label all of it SF. */
+function migrateToCities(d: DatabaseSync) {
+  if (hasColumn(d, "orgs", "city")) return;
+  // Signals are rebuilt because the same article can now matter to more than one city.
+  // Foreign keys go off so dropping the old table doesn't cascade into signal_orgs.
+  d.exec("PRAGMA foreign_keys = OFF");
+  try {
+    d.exec(`
+      BEGIN;
+      ALTER TABLE orgs ADD COLUMN city TEXT NOT NULL DEFAULT '${SF_SLUG}';
+      CREATE TABLE signals_new (${SIGNAL_COLUMNS});
+      INSERT INTO signals_new (id, city, kind, title, summary, url, source_name, published_at, topics, urgency, policy_status, update_type, impact, created_by, created_at)
+        SELECT id, '${SF_SLUG}', kind, title, summary, url, source_name, published_at, topics, urgency, policy_status, update_type, impact, created_by, created_at FROM signals;
+      DROP TABLE signals;
+      ALTER TABLE signals_new RENAME TO signals;
+      COMMIT;
+    `);
+  } catch (e) {
+    if (d.isTransaction) d.exec("ROLLBACK");
+    throw e;
+  } finally {
+    d.exec("PRAGMA foreign_keys = ON");
+  }
 }
 
 function init(): DatabaseSync {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new DatabaseSync(DB_PATH);
+  if (hasColumn(db, "orgs", "id")) migrateToCities(db);
   db.exec(`
+    CREATE TABLE IF NOT EXISTS cities (
+      slug TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      region TEXT NOT NULL,
+      country TEXT NOT NULL,
+      gov_body TEXT NOT NULL,
+      legislature TEXT NOT NULL,
+      refreshed_at TEXT,
+      discovered_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS orgs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      city TEXT NOT NULL DEFAULT '${SF_SLUG}',
       slug TEXT UNIQUE NOT NULL,
       name TEXT NOT NULL,
       website TEXT,
@@ -60,22 +146,7 @@ function init(): DatabaseSync {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE TABLE IF NOT EXISTS signals (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      kind TEXT NOT NULL,
-      title TEXT NOT NULL,
-      summary TEXT NOT NULL DEFAULT '',
-      url TEXT UNIQUE,
-      source_name TEXT,
-      published_at TEXT,
-      topics TEXT NOT NULL DEFAULT '[]',
-      urgency TEXT NOT NULL DEFAULT 'medium',
-      policy_status TEXT,
-      update_type TEXT,
-      impact TEXT,
-      created_by TEXT NOT NULL DEFAULT 'tavily+claude',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
+    CREATE TABLE IF NOT EXISTS signals (${SIGNAL_COLUMNS});
     CREATE TABLE IF NOT EXISTS signal_orgs (
       signal_id INTEGER NOT NULL REFERENCES signals(id) ON DELETE CASCADE,
       org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -83,9 +154,15 @@ function init(): DatabaseSync {
       PRIMARY KEY (signal_id, org_id)
     );
   `);
-  const count = db.prepare("SELECT COUNT(*) AS n FROM orgs").get() as { n: number };
+  if (!hasColumn(db, "cities", "discovered_at")) db.exec("ALTER TABLE cities ADD COLUMN discovered_at TEXT");
+  if (!getCity(SF_SLUG, db)) {
+    insertCity(db, SF_SLUG, SF);
+    // An SF feed that already has stories doesn't need the automatic first search.
+    db.prepare("UPDATE cities SET refreshed_at = datetime('now') WHERE slug = ? AND EXISTS (SELECT 1 FROM signals)").run(SF_SLUG);
+  }
+  const count = db.prepare("SELECT COUNT(*) AS n FROM orgs WHERE city = ?").get(SF_SLUG) as { n: number };
   if (count.n === 0) {
-    for (const o of SEED_ORGS) insertOrg(db, { ...o, source: "seed" });
+    for (const o of SEED_ORGS) insertOrg(db, { ...o, city: SF_SLUG, source: "seed" });
   }
   return db;
 }
@@ -103,7 +180,59 @@ export function slugify(s: string) {
     .slice(0, 60);
 }
 
+function insertCity(d: DatabaseSync, slug: string, p: Place) {
+  d.prepare("INSERT INTO cities (slug, name, region, country, gov_body, legislature) VALUES (?, ?, ?, ?, ?, ?)").run(
+    slug,
+    p.name,
+    p.region,
+    p.country,
+    p.gov_body,
+    p.legislature
+  );
+}
+
+export function getCity(slug: string, d: DatabaseSync = db()): City | null {
+  return (d.prepare("SELECT * FROM cities WHERE slug = ?").get(slug) as City | undefined) ?? null;
+}
+
+export function listCities(): City[] {
+  return db().prepare("SELECT * FROM cities ORDER BY name").all() as City[];
+}
+
+/** Return the stored city for a place, adding it if it's new. New cities are capped per day because each one costs API calls. */
+export function ensureCity(p: Place): City {
+  const d = db();
+  const known = d
+    .prepare("SELECT * FROM cities WHERE lower(name) = lower(?) AND lower(region) = lower(?) AND lower(country) = lower(?)")
+    .get(p.name, p.region, p.country) as City | undefined;
+  if (known) return known;
+  const slug = slugify(`${p.name} ${p.region}`) || `place-${Date.now()}`;
+  const sameSlug = getCity(slug);
+  if (sameSlug) return sameSlug;
+
+  const cap = Number(process.env.NEW_CITIES_PER_DAY ?? 20);
+  const today = d.prepare("SELECT COUNT(*) AS n FROM cities WHERE slug != ? AND created_at >= datetime('now', '-1 day')").get(SF_SLUG) as { n: number };
+  if (today.n >= cap) throw new Error("We've reached today's limit for adding new cities. Try again tomorrow, or ask about a city already in CivicPulse.");
+  insertCity(d, slug, p);
+  return getCity(slug)!;
+}
+
+/** True for only one caller, so two visitors opening a new city don't both pay for its first search. */
+export function claimFirstRefresh(slug: string): boolean {
+  return db().prepare("UPDATE cities SET refreshed_at = datetime('now') WHERE slug = ? AND refreshed_at IS NULL").run(slug).changes > 0;
+}
+
+export function setRefreshed(slug: string, ok: boolean) {
+  db().prepare(`UPDATE cities SET refreshed_at = ${ok ? "datetime('now')" : "NULL"} WHERE slug = ?`).run(slug);
+}
+
+/** Marks the one-time, issue-by-issue org search as done, so later refreshes only look for news. */
+export function setDiscovered(slug: string) {
+  db().prepare("UPDATE cities SET discovered_at = datetime('now') WHERE slug = ?").run(slug);
+}
+
 type OrgInput = {
+  city: string;
   name: string;
   website?: string | null;
   neighborhood?: string | null;
@@ -118,9 +247,10 @@ function insertOrg(d: DatabaseSync, o: OrgInput): Org {
   const exists = d.prepare("SELECT id FROM orgs WHERE slug = ?");
   for (let i = 2; exists.get(slug); i++) slug = `${slugify(o.name)}-${i}`;
   d.prepare(
-    `INSERT INTO orgs (slug, name, website, neighborhood, mission, focus_areas, needs, source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO orgs (city, slug, name, website, neighborhood, mission, focus_areas, needs, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
+    o.city,
     slug,
     o.name,
     o.website ?? null,
@@ -150,15 +280,8 @@ export function getOrg(slug: string, d: DatabaseSync = db()): Org | null {
   return r ? rowToOrg(r as Record<string, unknown>) : null;
 }
 
-export function findOrgByName(name: string): Org | null {
-  const r = db()
-    .prepare("SELECT * FROM orgs WHERE lower(name) = lower(?) OR slug = ?")
-    .get(name, slugify(name));
-  return r ? rowToOrg(r as Record<string, unknown>) : null;
-}
-
-export function listOrgs(): Org[] {
-  return (db().prepare("SELECT * FROM orgs ORDER BY updated_at DESC, name").all() as Record<string, unknown>[]).map(
+export function listOrgs(city: string): Org[] {
+  return (db().prepare("SELECT * FROM orgs WHERE city = ? ORDER BY updated_at DESC, name").all(city) as Record<string, unknown>[]).map(
     rowToOrg
   );
 }
@@ -173,8 +296,8 @@ export function touchOrg(id: number) {
   db().prepare("UPDATE orgs SET updated_at = datetime('now') WHERE id = ?").run(id);
 }
 
-export function signalExists(url: string): boolean {
-  return !!db().prepare("SELECT 1 FROM signals WHERE url = ?").get(url);
+export function signalExists(city: string, url: string): boolean {
+  return !!db().prepare("SELECT 1 FROM signals WHERE city = ? AND url = ?").get(city, url);
 }
 
 type SignalInput = Omit<Signal, "id" | "created_at" | "orgs"> & {
@@ -185,10 +308,11 @@ export function createSignal(s: SignalInput): number {
   const d = db();
   const res = d
     .prepare(
-      `INSERT OR IGNORE INTO signals (kind, title, summary, url, source_name, published_at, topics, urgency, policy_status, update_type, impact, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT OR IGNORE INTO signals (city, kind, title, summary, url, source_name, published_at, topics, urgency, policy_status, update_type, impact, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
+      s.city,
       s.kind,
       s.title,
       s.summary,
@@ -212,10 +336,10 @@ export function createSignal(s: SignalInput): number {
   return id;
 }
 
-export function listSignals(opts: { kind?: string; orgSlug?: string; limit?: number } = {}): Signal[] {
+export function listSignals(opts: { city: string; kind?: string; orgSlug?: string; limit?: number }): Signal[] {
   const d = db();
-  const where: string[] = [];
-  const params: (string | number)[] = [];
+  const where = ["s.city = ?"];
+  const params: (string | number)[] = [opts.city];
   if (opts.kind) {
     where.push("s.kind = ?");
     params.push(opts.kind);
@@ -224,7 +348,7 @@ export function listSignals(opts: { kind?: string; orgSlug?: string; limit?: num
     where.push("s.id IN (SELECT so.signal_id FROM signal_orgs so JOIN orgs o ON o.id = so.org_id WHERE o.slug = ?)");
     params.push(opts.orgSlug);
   }
-  const sql = `SELECT s.* FROM signals s ${where.length ? "WHERE " + where.join(" AND ") : ""}
+  const sql = `SELECT s.* FROM signals s WHERE ${where.join(" AND ")}
     ORDER BY CASE s.urgency WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, COALESCE(s.published_at, s.created_at) DESC
     LIMIT ?`;
   params.push(opts.limit ?? 100);
@@ -239,14 +363,14 @@ export function listSignals(opts: { kind?: string; orgSlug?: string; limit?: num
   }));
 }
 
-export function stats() {
+export function stats(city: string) {
   const d = db();
-  const one = (sql: string) => (d.prepare(sql).get() as { n: number }).n;
+  const one = (sql: string) => (d.prepare(sql).get(city) as { n: number }).n;
   return {
-    orgs: one("SELECT COUNT(*) AS n FROM orgs"),
-    news: one("SELECT COUNT(*) AS n FROM signals WHERE kind = 'news'"),
-    policies: one("SELECT COUNT(*) AS n FROM signals WHERE kind = 'policy'"),
-    updates: one("SELECT COUNT(*) AS n FROM signals WHERE kind = 'org_update'"),
-    urgent: one("SELECT COUNT(*) AS n FROM signals WHERE urgency = 'high'"),
+    orgs: one("SELECT COUNT(*) AS n FROM orgs WHERE city = ?"),
+    news: one("SELECT COUNT(*) AS n FROM signals WHERE city = ? AND kind = 'news'"),
+    policies: one("SELECT COUNT(*) AS n FROM signals WHERE city = ? AND kind = 'policy'"),
+    updates: one("SELECT COUNT(*) AS n FROM signals WHERE city = ? AND kind = 'org_update'"),
+    urgent: one("SELECT COUNT(*) AS n FROM signals WHERE city = ? AND urgency = 'high'"),
   };
 }

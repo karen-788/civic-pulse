@@ -1,53 +1,34 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Geist } from "next/font/google";
+import { EB_Garamond, Figtree } from "next/font/google";
+import { Suspense } from "react";
+import ChatBar from "@/components/ChatBar";
+import Header from "@/components/Header";
+import { listCities, SF_SLUG } from "@/lib/db";
 import "./globals.css";
 
-const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+// City names come from the database, so nothing here can be prerendered at build time.
+export const dynamic = "force-dynamic";
+
+const figtree = Figtree({ variable: "--font-figtree", subsets: ["latin"] });
+const garamond = EB_Garamond({ variable: "--font-garamond", subsets: ["latin"], style: ["normal", "italic"] });
 
 export const metadata: Metadata = {
-  title: "CivicPulse SF",
-  description: "A living directory of San Francisco community organizations, the news and policy affecting them, and what they need.",
+  title: "CivicPulse",
+  description: "A living directory of local community organizations, the news and policy affecting them, and what they need.",
 };
 
-const nav = [
-  ["/", "Pulse"],
-  ["/orgs", "Organizations"],
-  ["/policies", "Policy tracker"],
-  ["/funders", "For funders"],
-] as const;
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const cities = Object.fromEntries(listCities().map((c) => [c.slug, c.name]));
   return (
-    <html lang="en" className={`${geist.variable} h-full antialiased`}>
-      <body className="min-h-full bg-stone-50 text-stone-900 font-sans">
-        <header className="border-b border-stone-200 bg-white">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-6 py-4">
-            <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-400 opacity-60" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-orange-500" />
-              </span>
-              CivicPulse <span className="text-orange-600">SF</span>
-            </Link>
-            <nav className="flex flex-wrap gap-5 text-sm text-stone-600">
-              {nav.map(([href, label]) => (
-                <Link key={href} href={href} className="hover:text-stone-900">
-                  {label}
-                </Link>
-              ))}
-            </nav>
-            <Link
-              href="/orgs/new"
-              className="ml-auto rounded-full bg-stone-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-stone-700"
-            >
-              Add your org
-            </Link>
-          </div>
-        </header>
-        <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
-        <footer className="mx-auto max-w-6xl px-6 pb-10 text-xs text-stone-500">
-          Live news and policy found with Tavily search and extract, read and linked by Claude.
+    <html lang="en" className={`${figtree.variable} ${garamond.variable} h-full antialiased`}>
+      <body className="min-h-full bg-cream text-ink font-sans">
+        <Suspense>
+          <Header cities={cities} sfSlug={SF_SLUG} />
+          <ChatBar cities={cities} />
+        </Suspense>
+        <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">{children}</main>
+        <footer className="mx-auto max-w-6xl px-6 pb-10 text-xs text-ink/70">
+          Live news and policy found with Tavily search, read and linked by Claude.
         </footer>
       </body>
     </html>

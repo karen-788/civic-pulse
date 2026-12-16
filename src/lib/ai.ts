@@ -5,14 +5,18 @@ import { z } from "zod";
 import {
   createOrg,
   createSignal,
-  findOrgByName,
   listOrgs,
+  listSignals,
+  SF_SLUG,
   signalExists,
+  type City,
   type Org,
+  type Signal,
 } from "./db";
 
 const MODEL = "claude-fable-5-2";
-export const CITY = process.env.CIVICPULSE_CITY ?? "San Francisco";
+
+const placeName = (c: City) => (c.region && c.region !== c.name ? `${c.name}, ${c.region}` : c.name);
 
 const anthropic = new Anthropic();
 function tvly() {
@@ -46,13 +50,25 @@ function orgDirectory(orgs: Org[]) {
 // 1. Live refresh: Tavily news search -> Claude triage -> signals + new orgs
 // ---------------------------------------------------------------------------
 
-const QUERIES = [
-  `${CITY} nonprofit community organization news`,
-  `${CITY} Board of Supervisors ordinance nonprofits funding`,
-  `${CITY} city budget cuts community programs`,
-  `California bill nonprofits passed legislature`,
-  `${CITY} community organization launches new program`,
-];
+function queriesFor(c: City) {
+  if (c.slug === SF_SLUG) {
+    return [
+      "San Francisco nonprofit community organization news",
+      "San Francisco Board of Supervisors ordinance nonprofits funding",
+      "San Francisco city budget cuts community programs",
+      "California bill nonprofits passed legislature",
+      "San Francisco community organization launches new program",
+    ];
+  }
+  const place = placeName(c);
+  return [
+    `${place} nonprofit community organization news`,
+    `${place} ${c.gov_body} nonprofits funding`,
+    `${place} budget cuts community programs`,
+    `${c.legislature} bill nonprofits`,
+    `${place} community organization launches new program`,
+  ];
+}
 
 const TriageSchema = z.object({
   signals: z.array(
@@ -77,40 +93,43 @@ const TriageSchema = z.object({
             focus_areas: z.array(z.string()),
           })
         )
-        .describe(`Community orgs or nonprofits in ${CITY} named in the article that are NOT in the directory`),
+        .describe(`Community orgs or nonprofits serving the place you cover, named in the article that are NOT in the directory`),
     })
   ),
 });
 
-export async function refreshFromWeb() {
+export async function refreshFromWeb(city: City) {
+  const queries = queriesFor(city);
+  const place = placeName(city);
   const client = tvly();
   const searches = await Promise.all(
-    QUERIES.map((q) =>
+    queries.map((q) =>
       client.search(q, { topic: "news", timeRange: "month", maxResults: 6, searchDepth: "advanced" }).catch(() => null)
     )
   );
+  if (searches.every((s) => !s)) throw new Error("Tavily search failed. Try again in a minute.");
   const seen = new Set<string>();
   const articles = searches
     .flatMap((s) => s?.results ?? [])
     .filter((r) => {
-      if (seen.has(r.url) || signalExists(r.url)) return false;
+      if (seen.has(r.url) || signalExists(city.slug, r.url)) return false;
       seen.add(r.url);
       return true;
     })
     .slice(0, 20);
 
-  if (!articles.length) return { searched: QUERIES.length, articles: 0, added: 0, newOrgs: 0 };
+  if (!articles.length) return { searched: queries.length, articles: 0, added: 0, newOrgs: 0 };
 
-  const orgs = listOrgs();
+  const orgs = listOrgs(city.slug);
   const list = articles
     .map((a, i) => `[${i}] ${a.title}\nURL: ${a.url}\nPublished: ${a.publishedDate ?? "unknown"}\n${a.content}`)
     .join("\n\n");
 
   const out = await claudeJSON(
     TriageSchema,
-    `You maintain CivicPulse, a live directory of community organizations and nonprofits in ${CITY}.
+    `You maintain CivicPulse, a live directory of community organizations and nonprofits in ${place}.
 You read fresh news found by web search and turn the relevant pieces into "signals" for residents, nonprofits and funders.
-Keep only articles that matter to ${CITY} community organizations, the people they serve, or their funding: local programs, service changes, funding news, and laws or budget decisions (city, county, state or federal) that affect nonprofits. Skip anything else, including national stories with no local angle.
+Keep only articles that matter to ${place} community organizations, the people they serve, or their funding: local programs, service changes, funding news, and laws or budget decisions (city, county, state or federal) that affect nonprofits. Skip anything else, including national stories with no local angle.
 Link a signal to a directory org only when the article names it or the org clearly works on that issue in that neighborhood; say why in the reason.
 Be factual: use only what the article says.`,
     `Directory:\n${orgDirectory(orgs)}\n\nArticles:\n\n${list}`,
@@ -128,14 +147,15 @@ Be factual: use only what the article says.`,
       if (o) links.push({ orgId: o.id, reason: r.reason });
     }
     for (const n of s.new_orgs) {
-      let o = findOrgByName(n.name);
+      let o = findSameOrg(city, n.name);
       if (!o) {
-        o = createOrg({ ...n, source: "news" });
+        o = createOrg({ ...n, city: city.slug, source: "news" });
         newOrgs++;
       }
       links.push({ orgId: o.id, reason: "Named in this article" });
     }
     const id = createSignal({
+      city: city.slug,
       kind: s.kind,
       title: s.title,
       summary: s.summary,
@@ -152,36 +172,107 @@ Be factual: use only what the article says.`,
     });
     if (id) added++;
   }
-  return { searched: QUERIES.length, articles: articles.length, added, newOrgs };
+  return { searched: queries.length, articles: articles.length, added, newOrgs };
 }
 
 // ---------------------------------------------------------------------------
-// 2. Org profile from a website: Tavily extract -> Claude profile
+// Org discovery: web search -> Claude lists the real orgs -> directory.
+// News alone only surfaces the few orgs that made headlines this month.
 // ---------------------------------------------------------------------------
 
-export const ProfileSchema = z.object({
-  name: z.string(),
-  neighborhood: z.string().describe(`${CITY} neighborhood served, or "Citywide"`),
-  mission: z.string().describe("One or two plain sentences"),
-  focus_areas: z.array(z.string()).describe("2-5 lowercase focus areas"),
-  programs: z.array(z.string()).describe("Up to 5 current programs, short names"),
-  needs: z.array(z.string()).describe("Asks the site states: volunteers, donations, partners, space, etc. Empty if none stated"),
+type WebResult = { title: string; url: string; content: string };
+
+const FoundOrgSchema = z.object({
+  name: z.string().describe("The organization's name as written in the results"),
+  website: z.string().nullable().describe("Its own official website if the results show it, otherwise null. Never a news, social or listing page"),
+  neighborhood: z.string().describe('Neighborhood served, or "Citywide"'),
+  mission: z.string().describe("One plain sentence on what it does, from the results"),
+  focus_areas: z.array(z.string()).describe("1-4 lowercase topics like homelessness, food security, youth"),
 });
 
-export async function profileFromWebsite(url: string) {
-  const res = await tvly().extract([url], { extractDepth: "advanced", format: "markdown" });
-  const page = res.results[0];
-  if (!page) throw new Error("Tavily couldn't open that website. Check the address (try copying it from your browser) and try again.");
-  const profile = await claudeJSON(
-    ProfileSchema,
-    `You turn a community organization's website into a short directory profile for CivicPulse ${CITY}. Use only what the page says.`,
-    `URL: ${url}\nTitle: ${page.title ?? ""}\n\n${page.rawContent.slice(0, 60000)}`
+const ISSUE_GROUPS = [
+  ["homelessness and shelter", "affordable housing and tenant rights", "food pantries and hunger relief"],
+  ["youth and education", "health and mental health", "seniors and disability services"],
+  ["immigrants and refugees", "jobs and workforce training", "arts, culture and environment"],
+];
+
+const SHARED_HOSTS = /(^|\.)(facebook|instagram|linkedin|x|twitter|youtube|yelp|wikipedia|guidestar|charitynavigator|idealist|eventbrite)\.(com|org)$/;
+
+const plainName = (s: string) =>
+  s.toLowerCase().replace(/\([^)]*\)/g, "").replace(/&/g, "and").replace(/\b(the|inc|incorporated)\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Name reduced to what identifies the org within its city: "Boys & Girls Clubs of Boston" and "Boys and Girls Club" match. */
+function nameKey(name: string, city: City) {
+  const skip = new Set(["and", "of", "for", "in", "at", "greater", ...plainName(city.name).split(" ")]);
+  const words = plainName(name).split(" ").filter((w) => !skip.has(w));
+  return words.map((w) => (w.length > 3 ? w.replace(/s$/, "") : w)).join(" ") || plainName(name);
+}
+
+/** "JVS" for "Jewish Vocational Services". */
+const isAcronymOf = (short: string, long: string) =>
+  /^[a-z]{3,6}$/.test(short) && long.includes(" ") && long.split(" ").map((w) => w[0]).join("") === short;
+
+function findSameOrg(city: City, name: string, host: string | null = null) {
+  const key = nameKey(name, city);
+  return listOrgs(city.slug).find((o) => {
+    const k = nameKey(o.name, city);
+    return k === key || isAcronymOf(k, key) || isAcronymOf(key, k) || (host !== null && hostOf(o.website) === host);
+  });
+}
+
+function hostOf(url: string | null) {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, "").toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Save an org found on the web, or return the one we already have. Null when the results don't actually mention it. */
+function saveFoundOrg(city: City, found: z.infer<typeof FoundOrgSchema>, results: WebResult[]): { org: Org; isNew: boolean } | null {
+  const name = plainName(found.name);
+  const text = results.map((r) => `${r.title} ${r.url} ${r.content}`).join(" ");
+  if (!name || !plainName(text).includes(name)) return null;
+
+  let host = hostOf(found.website);
+  if (host && (SHARED_HOSTS.test(host) || !text.toLowerCase().includes(host))) host = null;
+  const known = findSameOrg(city, found.name, host);
+  if (known) return { org: known, isNew: false };
+  return { org: createOrg({ ...found, website: host ? found.website : null, city: city.slug, source: "web" }), isNew: true };
+}
+
+async function searchAll(queries: string[]): Promise<WebResult[]> {
+  const client = tvly();
+  const searches = await Promise.all(queries.map((q) => client.search(q.slice(0, 400), { searchDepth: "advanced", maxResults: 10, chunksPerSource: 3 }).catch(() => null)));
+  if (searches.every((s) => !s)) throw new Error("Tavily search failed. Try again in a minute.");
+  const byUrl = new Map(searches.flatMap((s) => s?.results ?? []).map((r) => [r.url, r]));
+  return [...byUrl.values()];
+}
+
+const webResultsText = (results: WebResult[]) => results.map((r) => `- ${r.title} (${r.url})\n  ${r.content}`).join("\n");
+
+/** Build a city's directory by searching issue by issue. Returns how many orgs were added. */
+export async function discoverOrgs(city: City): Promise<number> {
+  const place = placeName(city);
+  const groups = await Promise.all(
+    ISSUE_GROUPS.map(async (issues) => {
+      const results = await searchAll(issues.map((issue) => `nonprofit organizations in ${place} working on ${issue}`));
+      const out = await claudeJSON(
+        z.object({ orgs: z.array(FoundOrgSchema) }),
+        `You build a directory of nonprofits and community organizations serving ${place}. List every distinct one named in the search results, up to 45, including those that only appear in lists.
+Leave out government agencies, companies, news outlets, directories, and groups that don't serve ${place}. Use only what the results say.`,
+        `Search results:\n${webResultsText(results)}`
+      );
+      return { results, orgs: out.orgs };
+    })
   );
-  return { ...profile, website: url };
+  let added = 0;
+  for (const g of groups) for (const o of g.orgs) if (saveFoundOrg(city, o, g.results)?.isNew) added++;
+  return added;
 }
 
 // ---------------------------------------------------------------------------
-// 3. Org posts an update: Claude tags it so it reaches the right funders
+// 2. Org posts an update: Claude tags it so it reaches the right funders
 // ---------------------------------------------------------------------------
 
 const UpdateTagSchema = z.object({
@@ -192,41 +283,105 @@ const UpdateTagSchema = z.object({
   impact: z.string().describe("One sentence telling funders or partners how they could help"),
 });
 
-export async function tagUpdate(org: Org, text: string) {
+export async function tagUpdate(org: Org, city: City, text: string) {
   return claudeJSON(
     UpdateTagSchema,
-    `You tag updates posted by ${CITY} community organizations so funders and partners can find them. Do not invent facts.`,
+    `You tag updates posted by ${placeName(city)} community organizations so funders and partners can find them. Do not invent facts.`,
     `Organization: ${org.name} (${org.focus_areas.join(", ")})\nUpdate:\n${text}`
   );
 }
 
 // ---------------------------------------------------------------------------
-// 4. Funder Q&A: Tavily live research + our directory -> Claude brief
+// 3. Places: what counts as a city or area
 // ---------------------------------------------------------------------------
 
-const BriefSchema = z.object({
-  answer: z.string().describe("A short brief, 2-4 paragraphs, plain language"),
-  recommended_orgs: z.array(z.object({ slug: z.string(), why: z.string() })),
-  sources: z.array(z.object({ title: z.string(), url: z.string() })),
+const PlaceSchema = z.object({
+  name: z.string().describe("Common name without the state, e.g. Austin, Cook County"),
+  region: z.string().describe("Full state, province or region name, e.g. Texas"),
+  country: z.string().describe("Full country name, e.g. United States"),
+  gov_body: z.string().describe("The elected local body that passes its laws and budget, e.g. City Council"),
+  legislature: z.string().describe("The state, provincial or national legislature above it, e.g. Texas Legislature"),
 });
 
-export async function funderBrief(question: string, signalsContext: string) {
-  const web = await tvly().search(`${CITY} ${question}`, {
-    searchDepth: "advanced",
-    maxResults: 8,
-    includeAnswer: true,
-  });
-  const orgs = listOrgs();
-  const webText = web.results.map((r) => `- ${r.title} (${r.url})\n  ${r.content}`).join("\n");
-  const out = await claudeJSON(
-    BriefSchema,
-    `You advise funders and philanthropies in ${CITY}. Answer from the CivicPulse directory and signals first, using live web results to fill gaps.
-Recommend directory orgs only by slug from the directory. Cite web sources you used. Say plainly when the evidence is thin.`,
-    `Question: ${question}\n\nDirectory:\n${orgDirectory(orgs)}\n\nRecent signals:\n${signalsContext}\n\nLive web results (Tavily):\n${webText}`,
-    "medium"
+const PLACE_RULES = `Places are real cities, counties or metro areas. Turn a neighborhood into the city it belongs to. Use the most common name, and when the place is already in the known list, copy its name, region and country exactly.
+When a name could reasonably mean several places (Springfield, Portland), don't guess: leave place null and offer the likeliest ones as suggestions written like "Springfield, Illinois".`;
+
+const knownPlaces = (cities: City[]) => cities.map((c) => `- ${c.name} | ${c.region} | ${c.country}`).join("\n");
+
+// ---------------------------------------------------------------------------
+// 4. Chat: work out the place and the question, follow up if needed, then answer
+// ---------------------------------------------------------------------------
+
+export type ChatMessage = { role: "user" | "assistant"; text: string; followUp?: boolean };
+
+const PlanSchema = z.object({
+  place: PlaceSchema.nullable().describe("The place this conversation is about now, or null if unknown or ambiguous"),
+  next: z.enum(["follow_up", "answer"]),
+  follow_up: z.string().describe("One short, friendly question. Empty when next is answer"),
+  suggestions: z.array(z.string()).describe("2-4 short replies the person could tap to answer the follow-up. Empty when next is answer"),
+  searches: z.array(z.string()).describe("1-3 web searches that would answer the question, each naming the place. If they want to find or support organizations, make at least two of them look for nonprofits on that issue, worded differently, e.g. 'homeless shelters and nonprofits in Boston' and 'list of homelessness organizations Boston Massachusetts'. Empty when next is follow_up"),
+  question: z.string().describe("Everything the person wants to know so far, as one standalone question including any neighborhood, issue or role they gave, and any limits such as \"only policy\" or \"just urgent\""),
+});
+
+export async function planChat(messages: ChatMessage[], currentPlace: string, cities: City[]) {
+  return claudeJSON(
+    PlanSchema,
+    `You run the chat bar of CivicPulse, a live directory of community organizations, the news and policy affecting them, and what they need. People are residents, nonprofits and funders.
+Decide what happens next in the conversation.
+1. A city or area is required. Take it from the conversation, or else from the city page they are on. If the latest message names a different place, the message wins. If you have no place, next is follow_up: ask only for the city or area, in a way that acknowledges what they asked. Suggest only real place names, never replies like "somewhere else".
+2. ${PLACE_RULES}
+3. Once the place is known, ask a follow-up when the answer would really change what you'd look up: the issue, the neighborhood, or whether they want to fund, volunteer, get help or track policy. If they gave only a place, ask what they want to know about it. Ask one thing at a time and never re-ask something they answered.
+4. If the request is already specific, or they say they don't mind, next is answer.`,
+    `Known places:\n${knownPlaces(cities)}\n\nCity page the person is on: ${currentPlace || "(none)"}\n\nConversation:\n${messages
+      .map((m) => `${m.role === "user" ? "Person" : "CivicPulse"}: ${m.text}`)
+      .join("\n")}`
   );
+}
+
+const AnswerSchema = z.object({
+  answer: z.string().describe("A short answer in plain language, 1-3 paragraphs, no markdown"),
+  signal_ids: z.array(z.number()).describe("Up to 6 ids of the recent signals that best match the question, best first"),
+  recommended_orgs: z.array(z.object({ slug: z.string(), why: z.string() })).describe("Directory orgs that fit the question"),
+  found_orgs: z
+    .array(FoundOrgSchema.extend({ why: z.string().describe("A few words on how it fits the question") }))
+    .describe("Orgs in the web results that fit the question and are NOT in the directory. When the person is looking for organizations, include every one that fits, up to 25. Otherwise empty"),
+  sources: z.array(z.object({ title: z.string(), url: z.string() })),
+  suggestions: z.array(z.string()).describe("2-3 short next questions the person might ask"),
+});
+
+export async function answerQuestion(city: City, question: string, searches: string[]) {
+  const place = placeName(city);
+  const results = await searchAll(searches.length ? searches.slice(0, 3) : [`${place} ${question}`]);
+  const orgs = listOrgs(city.slug);
+  const signals = listSignals({ city: city.slug, limit: 60 });
+  const signalText = signals
+    .map((s) => `- id=${s.id} [${s.kind}/${s.urgency}] ${s.title}: ${s.summary} (topics: ${s.topics.join(", ")}; orgs: ${s.orgs.map((o) => o.slug).join(", ") || "none"})`)
+    .join("\n");
+  const out = await claudeJSON(
+    AnswerSchema,
+    `You answer questions for residents, nonprofits and funders in ${place}. Answer from the CivicPulse directory and signals first, using live web results to fill gaps.
+If the person asks to see or narrow down signals or organizations, pick the matching ones and keep the answer to a sentence or two. Treat limits like "only policy" or "just urgent" strictly: each signal's [kind/urgency] must match. Recommend directory orgs only by slug from the directory, and put other fitting orgs from the web results in found_orgs. The directory is a partial list, so never suggest it is everyone working on an issue, and don't comment on what it has or lacks. Directory and found orgs are shown together as one list under your answer, so never describe them as separate groups, and summarize instead of describing each one. Leave out government agencies, and groups that don't serve the place, from found_orgs. Cite web sources you used. Say plainly when the evidence is thin.`,
+    `Question: ${question}\n\nDirectory:\n${orgDirectory(orgs) || "(empty so far)"}\n\nRecent signals:\n${signalText || "(none yet)"}\n\nLive web results (Tavily):\n${webResultsText(results)}`
+  );
+  const fits = new Map<string, { slug: string; name: string; why: string }>();
+  for (const r of out.recommended_orgs) {
+    const o = orgs.find((x) => x.slug === r.slug);
+    if (o) fits.set(o.slug, { slug: o.slug, name: o.name, why: r.why });
+  }
+  let newOrgs = 0;
+  for (const { why, ...found } of out.found_orgs) {
+    const saved = saveFoundOrg(city, found, results);
+    if (!saved) continue;
+    if (saved.isNew) newOrgs++;
+    if (!fits.has(saved.org.slug)) fits.set(saved.org.slug, { slug: saved.org.slug, name: saved.org.name, why });
+  }
+  const urls = new Set(results.map((r) => r.url));
   return {
-    ...out,
-    recommended_orgs: out.recommended_orgs.filter((r) => orgs.some((o) => o.slug === r.slug)),
+    answer: out.answer,
+    suggestions: out.suggestions.slice(0, 3),
+    signals: out.signal_ids.map((id) => signals.find((s) => s.id === id)).filter((s): s is Signal => !!s).slice(0, 6),
+    orgs: [...fits.values()],
+    newOrgs,
+    sources: out.sources.filter((s) => urls.has(s.url)),
   };
 }

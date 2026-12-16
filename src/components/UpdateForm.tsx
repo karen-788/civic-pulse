@@ -29,24 +29,24 @@ export default function UpdateForm({ slug, needs }: { slug: string; needs: strin
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-stone-200 bg-white p-4">
+    <form onSubmit={submit} className="space-y-3 card">
       <h3 className="font-medium">Post an update</h3>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={3}
         placeholder="New program, funding change, something you need… write it like a text message. Claude tags it for you."
-        className="w-full rounded-md border border-stone-300 p-2 text-sm"
+        className="w-full rounded-lg border border-ink/30 bg-cream p-3 text-sm"
       />
       <div>
-        <div className="mb-1 text-xs text-stone-500">What do you need right now?</div>
+        <div className="mb-1 text-xs text-ink/70">What do you need right now?</div>
         <div className="flex flex-wrap gap-1.5">
           {NEED_OPTIONS.map((n) => (
             <button
               type="button"
               key={n}
               onClick={() => setSel((s) => (s.includes(n) ? s.filter((x) => x !== n) : [...s, n]))}
-              className={`rounded-full border px-2.5 py-0.5 text-xs ${sel.includes(n) ? "border-red-300 bg-red-50 text-red-800" : "border-stone-200 text-stone-600"}`}
+              className={`rounded-full border px-2.5 py-0.5 text-xs ${sel.includes(n) ? "border-ink bg-lilac text-ink" : "border-ink/30 text-ink/75"}`}
             >
               {n}
             </button>
@@ -54,10 +54,10 @@ export default function UpdateForm({ slug, needs }: { slug: string; needs: strin
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <button disabled={busy} className="rounded-full bg-stone-900 px-4 py-1.5 text-sm text-white disabled:opacity-60">
+        <button disabled={busy} className="btn">
           {busy ? "Claude is tagging…" : "Post"}
         </button>
-        {msg && <span className="text-xs text-stone-600">{msg}</span>}
+        {msg && <span className="text-xs text-ink/75">{msg}</span>}
       </div>
     </form>
   );

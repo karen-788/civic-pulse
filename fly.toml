@@ -7,6 +7,12 @@ app = 'claudetavilyevent12122026'
 primary_region = 'iad'
 
 [build]
+# Keeps the SQLite database across restarts and deploys.
+# Create it once before deploying: fly volumes create civicpulse_data --region iad --size 1
+[mounts]
+  source = 'civicpulse_data'
+  destination = '/app/data'
+
 [http_service]
   internal_port = 8080
   force_https = true

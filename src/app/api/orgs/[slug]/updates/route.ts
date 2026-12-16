@@ -1,5 +1,5 @@
 import { tagUpdate } from "@/lib/ai";
-import { createSignal, getOrg, updateOrgNeeds } from "@/lib/db";
+import { createSignal, getCity, getOrg, updateOrgNeeds } from "@/lib/db";
 
 export const maxDuration = 120;
 
@@ -13,11 +13,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
 
   let tags: Awaited<ReturnType<typeof tagUpdate>>;
   try {
-    tags = await tagUpdate(org, text);
+    tags = await tagUpdate(org, getCity(org.city)!, text);
   } catch {
     tags = { title: text.slice(0, 80), update_type: "program update", urgency: "medium", topics: org.focus_areas.slice(0, 2), impact: "" };
   }
   createSignal({
+    city: org.city,
     kind: "org_update",
     title: tags.title,
     summary: text.trim(),

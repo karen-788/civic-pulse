@@ -1,6 +1,6 @@
-# CivicPulse SF
+# CivicPulse
 
-**A living directory of San Francisco community organizations: the news and policy affecting them, and what they need right now.**
+**A living directory of community organizations in any city, with extra features for San Francisco: the news and policy affecting them, and what they need right now.**
 
 Built at the Claude Community × Tavily Build Day (SF, Dec 12 2026). Track: Open lane, with a City Hall Decoded angle.
 
@@ -10,12 +10,17 @@ Nonprofits doing great work are hard to see. Funders, partners and residents don
 ## What it does
 | | Tavily | Claude |
 |---|---|---|
-| **Live Pulse refresh** | `search` (news, past month) across SF nonprofit, City Hall, budget and Sacramento queries | Triages each article into news/policy signals, rates urgency, tracks bill status, links stories to orgs, and **adds orgs it discovers in the news** |
-| **Add your org in 30 seconds** | `extract` reads the org's website | Drafts the profile (mission, focus areas, programs, stated needs) for the org to check and publish |
+| **Live Pulse refresh** | `search` (news, past month) across local nonprofit, city government, budget and state policy queries | Triages each article into news/policy signals, rates urgency, tracks bill status, links stories to orgs, and **adds orgs it discovers in the news** |
+| **Directory builder** | `search` across nine issues (housing, food, youth, health and more) on a city's first refresh | Lists the nonprofits named in the results and adds them to the directory |
 | **Post an update** | | Tags a plain-text update (new program, funding change, need) with type, urgency and topics so the right funders see it |
-| **Ask CivicPulse (funders)** | Live `search` research on the question | Writes a brief that combines our directory, recent signals and web sources, and recommends orgs |
+| **Chat bar** | Live `search` research on the question | Works out the city or area (required), asks follow-up questions when they'd change the answer, then replies with matching signals, orgs and sources, and adds new orgs it finds to the directory |
 
-Pages: **Pulse** (feed with filters), **Organizations** (directory), **Policy tracker** (kanban by stage), **For funders** (urgent signals, posted needs, Q&A).
+Pages: **Pulse** (feed), **Organizations** (directory), **Policy tracker** (kanban by stage, SF only), **For funders** (urgent signals, posted needs). There are no manual filters: ask the chat to narrow things down.
+
+## Cities
+Name any city or area in the chat. A new one is added to the database and runs its first web search automatically; its link is `/?city=austin-texas`. San Francisco also has hand-written searches, a starter directory and the policy tracker.
+
+New cities are capped at 20 per day because each one runs paid searches. Change it with `NEW_CITIES_PER_DAY`.
 
 ## Run it
 ```bash
@@ -23,7 +28,7 @@ npm install
 cp .env.example .env.local   # add ANTHROPIC_API_KEY and TAVILY_API_KEY
 npm run dev
 ```
-Open http://localhost:3000 and press **Refresh from the live web**.
+Open http://localhost:3000 and ask a question.
 
 Requires Node 22.13+ (uses built-in `node:sqlite`; the DB is created in `data/` and seeded with 8 SF orgs).
 
