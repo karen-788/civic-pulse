@@ -1,27 +1,37 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useChat, type Message } from "./ChatContext";
 import SignalCard from "./SignalCard";
 
 const STARTERS = ["Who works on food insecurity?", "What policy changes should nonprofits watch?", "Which groups need volunteers or funding?"];
 
-/** The chat, in the right third of the page. Each answer shows its orgs, updates and sources inside the chat. */
+/** The chat: across the landing page, then in the right two fifths of the page once a city is picked. Each answer shows its orgs, updates and sources inside the chat. */
 export default function ChatBar() {
   const { messages, busy, err, text, setText, send, cityName } = useChat();
   const listRef = useRef<HTMLDivElement>(null);
-  const lastRef = useRef<HTMLDivElement>(null);
+  const askRef = useRef<HTMLDivElement>(null);
+  const seen = useRef(0);
 
+  // Auto-scroll as a search starts and when its answer comes in. The panel scrolls so the latest question shows
+  // with its answer below it. On phones, where the chat isn't pinned beside the content, the page follows too.
   useEffect(() => {
-    // Scroll inside the panel only, so the page itself stays put. Show a reply from its first line.
+    const added = messages.length - seen.current;
+    seen.current = messages.length;
     const list = listRef.current;
-    const last = lastRef.current;
-    if (!list || !last) return;
-    list.scrollTop = messages.at(-1)?.role === "assistant" ? last.offsetTop - list.offsetTop : list.scrollHeight;
+    const ask = askRef.current;
+    if (!list || !ask) return;
+    list.scrollTo({ top: Math.max(0, ask.offsetTop - list.offsetTop - 8), behavior: "smooth" });
+    // History restored after a refresh arrives all at once: leave the page where it is.
+    if (added > 1 || window.innerWidth >= 768) return;
+    const r = ask.getBoundingClientRect();
+    if (r.top < 80 || r.top > window.innerHeight - 160) {
+      window.scrollTo({ top: window.scrollY + r.top - 96, behavior: "smooth" });
+    }
   }, [messages, busy]);
 
   const last = messages.at(-1);
+  const lastAsk = messages.findLastIndex((m) => m.role === "user");
   const suggestions = busy ? [] : last ? (last.suggestions ?? []) : STARTERS;
 
   return (
@@ -33,7 +43,7 @@ export default function ChatBar() {
       {messages.length > 0 && (
         <div ref={listRef} className="relative max-h-[60vh] min-h-0 flex-1 space-y-5 overflow-y-auto md:max-h-none" aria-live="polite">
           {messages.map((m, i) => (
-            <div key={i} ref={i === messages.length - 1 ? lastRef : undefined}>
+            <div key={i} ref={i === lastAsk ? askRef : undefined}>
               {m.role === "user" ? (
                 <p className="ml-auto w-fit max-w-[85%] whitespace-pre-line rounded-2xl bg-forest px-4 py-2 text-cream">{m.text}</p>
               ) : (
@@ -86,9 +96,7 @@ export default function ChatBar() {
 
 /** What CivicPulse is for. Shown under the chat on the landing page, before a city is picked. */
 export function AboutBlurb() {
-  const { messages, cityName } = useChat();
-  const home = usePathname() === "/";
-  if (!home || cityName || messages.length > 0) return null;
+  // Shown only on the landing page, which PageShell decides.
   return (
     <div className="mt-5 space-y-3 px-1 text-sm leading-relaxed text-ink/80">
       <p>

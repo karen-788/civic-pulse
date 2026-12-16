@@ -13,7 +13,7 @@ export default function Header({ cities }: { cities: Record<string, string> }) {
   return (
     <header className="z-10 px-4 pt-3 sm:sticky sm:top-0 sm:px-6">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-2 rounded-xl border border-sand bg-cream px-3 py-3 sm:px-5">
-        <Link href={`/${q}`} aria-label="CivicPulse home" className="flex items-center gap-2 text-lg font-bold tracking-tight">
+        <Link href="/" aria-label="CivicPulse home" className="flex items-center gap-2 text-lg font-bold tracking-tight">
           <Logo className="h-8 w-8 shrink-0" />
           <span>
             Civic <span className="text-coral">Pulse</span>

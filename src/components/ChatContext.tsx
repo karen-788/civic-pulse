@@ -89,6 +89,7 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
       setMessages([...next, { ...j, role: "assistant", followUp: j.type === "follow_up" }]);
       if (j.city && j.city.slug !== slug) {
         router.push(`/?city=${j.city.slug}`);
+        window.scrollTo({ top: 0 });
         router.refresh();
       } else if (j.newOrgs) {
         router.refresh();
