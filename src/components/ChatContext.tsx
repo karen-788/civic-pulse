@@ -1,6 +1,6 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { Signal } from "@/lib/db";
 
 export type Message = {
@@ -44,7 +44,7 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const restored = useRef(false);
+  const [restored, setRestored] = useState(false);
 
   // Restore after the first render, not during it, so the server and browser render the same page.
   useEffect(() => {
@@ -55,18 +55,18 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
     } catch {
       sessionStorage.removeItem(STORAGE_KEY);
     }
-    restored.current = true;
+    setRestored(true);
   }, []);
 
   useEffect(() => {
     // Skip the empty first render, which would overwrite the saved chat before it's restored.
-    if (!restored.current) return;
+    if (!restored) return;
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
     } catch {
       // Storage full or blocked: the chat still works, it just won't survive a refresh.
     }
-  }, [messages]);
+  }, [messages, restored]);
 
   async function send(message: string) {
     if (!message.trim() || busy) return;

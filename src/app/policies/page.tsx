@@ -19,7 +19,7 @@ export default async function Policies({ searchParams }: { searchParams: Promise
         <h1 className="display">Policy tracker</h1>
         <p className="mt-4 text-lg text-ink/75">Laws, bills, ordinances and budget decisions that affect SF nonprofits, by stage.</p>
       </div>
-      {policies.length === 0 && <p className="text-ink/70">No policy signals yet. Refresh from the Pulse page.</p>}
+      {policies.length === 0 && <p className="text-ink/70">No policy changes found yet.</p>}
       {cols.map(({ c, items }) => (
         <section key={c} className="grid gap-4 border-t border-ink/20 pt-6 lg:grid-cols-[9rem_1fr] lg:gap-6">
           <h2 className="heading first-letter:uppercase lg:sticky lg:top-24 lg:self-start">

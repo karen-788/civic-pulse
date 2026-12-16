@@ -47,7 +47,7 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
         </section>
         <section className="space-y-3">
           <h2 className="heading">News &amp; policy affecting this org</h2>
-          {external.length ? external.map((s) => <SignalCard key={s.id} s={s} />) : <p className="text-sm text-ink/70">Nothing linked yet. Refresh the Pulse to look for news.</p>}
+          {external.length ? external.map((s) => <SignalCard key={s.id} s={s} />) : <p className="text-sm text-ink/70">Nothing linked yet.</p>}
         </section>
       </div>
     </div>

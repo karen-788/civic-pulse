@@ -54,6 +54,20 @@
     350ms ease-out 150ms both vt-fade,
     500ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both vt-rise;
 }
+/* Changing section or city, or new results arriving: old and new overlap as they fade, so anything unchanged looks still. */
+::view-transition-group(.vt-swap),
+::view-transition-old(.vt-swap),
+::view-transition-new(.vt-swap) {
+  animation-duration: 350ms;
+}
+/* The header stays put, above anything moving. */
+::view-transition-group(site-header) {
+  z-index: 100;
+}
+/* Clicks still reach the page while something is animating. */
+::view-transition {
+  pointer-events: none;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 250ms;

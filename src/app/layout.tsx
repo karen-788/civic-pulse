@@ -15,7 +15,7 @@ const garamond = EB_Garamond({ variable: "--font-garamond", subsets: ["latin"], 
 
 export const metadata: Metadata = {
   title: "CivicPulse",
-  description: "A living directory of local community organizations, the news and policy affecting them, and what they need.",
+  description: "Find local community organizations, the news and policy affecting them, and what they need.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

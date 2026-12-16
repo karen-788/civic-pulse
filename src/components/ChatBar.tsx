@@ -39,7 +39,7 @@ export default function ChatBar() {
       aria-label="Ask CivicPulse"
       className="flex flex-col gap-3 rounded-2xl border-2 border-ink bg-cream p-4 sm:p-5 md:max-h-[calc(100vh-7rem)]"
     >
-      <h2 className="font-serif text-2xl leading-none tracking-[-0.02em]">Ask CivicPulse</h2>
+      <h2 className="font-serif text-2xl leading-tight tracking-[-0.02em]">Find out what&apos;s going on in your community</h2>
       {messages.length > 0 && (
         <div ref={listRef} className="relative max-h-[60vh] min-h-0 flex-1 space-y-5 overflow-y-auto md:max-h-none" aria-live="polite">
           {messages.map((m, i) => (
@@ -51,7 +51,12 @@ export default function ChatBar() {
               )}
             </div>
           ))}
-          {busy && <p className="text-sm text-ink/70">Looking into it. Searching the live web can take up to a minute…</p>}
+          {busy && (
+            <p className="flex items-center gap-3 text-sm text-ink/70">
+              <span aria-hidden="true" className="size-5 shrink-0 animate-spin rounded-full border-[3px] border-sand border-t-forest motion-reduce:[animation-duration:3s]" />
+              Looking into it. Searching the live web can take up to a minute…
+            </p>
+          )}
         </div>
       )}
       <form
@@ -90,6 +95,13 @@ export default function ChatBar() {
         </div>
       )}
       {err && <p role="alert" className="text-sm font-medium text-[#b3261e]">{err}</p>}
+      <p className="flex items-start gap-1.5 text-xs leading-4 text-ink/70">
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+          <circle cx="8" cy="8" r="6.5" />
+          <path d="M8 7.3v3.7M8 5v.01" />
+        </svg>
+        Answers and summaries are written by AI and can be wrong. Check the sources.
+      </p>
     </section>
   );
 }
@@ -100,16 +112,9 @@ export function AboutBlurb() {
   return (
     <div className="mt-5 space-y-3 px-1 text-sm leading-relaxed text-ink/80">
       <p>
-        When something happens in your city, like an attack, a shooting, a raid or a budget cut, the people who want to help often don&apos;t know who
-        to turn to. CivicPulse is a living database of the community organizations doing that work.
+        When something happens in your city, it&apos;s hard to know who to turn to. Ask about any city or issue to see which local groups are
+        responding, what they need and how you can help, with sources.
       </p>
-      <p>
-        Ask about any city or issue. CivicPulse reads the live news and the web, finds the local groups that are responding, and shows what they
-        need and how you can help, with a source for everything.
-      </p>
-      <Link href="/about" className="inline-block font-semibold text-forest hover:underline">
-        About CivicPulse
-      </Link>
     </div>
   );
 }

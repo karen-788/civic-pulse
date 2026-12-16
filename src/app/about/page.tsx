@@ -43,7 +43,7 @@ export default function About() {
             languages, and don&apos;t show up in search.
           </p>
           <p>
-            CivicPulse is a living database of those organizations. Ask about any city or issue and it reads the live news and the web, finds the local
+            CivicPulse helps you find them. Ask about any city or issue and it reads the live news and the web, finds the local
             groups that are responding, and shows what they need and how you can help. Every claim links to its source.
           </p>
         </div>

@@ -1,5 +1,5 @@
 "use client";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useRef, ViewTransition } from "react";
 import ChatBar, { AboutBlurb } from "./ChatBar";
 import { useChat } from "./ChatContext";
@@ -11,11 +11,14 @@ import Welcome from "./Welcome";
  * Everywhere else: sections and their content on the left three fifths, the chat on the right two fifths
  * (half and half on tablets). On phones the chat comes first.
  * Going from the landing page to a city's results animates: the chat glides into place, the headline fades out
- * and the results fade in (view transitions; browsers without them just switch).
+ * and the results fade in. Changing section or city, and new results arriving, crossfade the left side only. Chat messages
+ * appear without animation (view transitions; browsers without them just switch).
  */
 export default function PageShell({ cities, sfSlug, children }: { cities: Record<string, string>; sfSlug: string; children: React.ReactNode }) {
   const { cityName } = useChat();
-  const landing = usePathname() === "/" && !cityName;
+  const pathname = usePathname();
+  const slug = useSearchParams().get("city") ?? "";
+  const landing = pathname === "/" && !cityName;
   const wasLanding = useRef(landing);
 
   // Leaving the landing page for a city's results: start the results at the top, before the new page is shown.
@@ -60,7 +63,9 @@ export default function PageShell({ cities, sfSlug, children }: { cities: Record
       <ViewTransition enter="vt-fade-up" default="none">
         <main className="min-w-0 space-y-8 md:order-1 lg:col-span-3">
           <SectionNav cities={cities} sfSlug={sfSlug} />
-          {children}
+          <ViewTransition key={`${pathname}?${slug}`} name="page-content" share="vt-swap" update="vt-swap" default="none">
+            <div>{children}</div>
+          </ViewTransition>
         </main>
       </ViewTransition>
     </div>
