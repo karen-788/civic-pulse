@@ -1,9 +1,9 @@
-# fly.toml app configuration file generated for claudetavilyevent12122026 on 2026-12-12T19:57:33Z
+# fly.toml app configuration file generated for civic-pulse on 2026-12-12T19:57:33Z
 #
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
 
-app = 'claudetavilyevent12122026'
+app = 'civic-pulse'
 primary_region = 'iad'
 
 [build]
@@ -14,7 +14,7 @@ primary_region = 'iad'
   destination = '/app/data'
 
 [http_service]
-  internal_port = 8080
+  internal_port = 3000
   force_https = true
   auto_stop_machines = 'stop'
   auto_start_machines = true
@@ -22,6 +22,6 @@ primary_region = 'iad'
   processes = ['app']
 
 [[vm]]
-  memory = '256mb'
+  memory = '1gb'
   cpu_kind = 'shared'
   cpus = 1
