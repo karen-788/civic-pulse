@@ -14,7 +14,7 @@ import {
   type Signal,
 } from "./db";
 
-const MODEL = "claude-fable-5-2";
+const MODEL = "claude-opus-5-5";
 
 const placeName = (c: City) => (c.region && c.region !== c.name ? `${c.name}, ${c.region}` : c.name);
 
