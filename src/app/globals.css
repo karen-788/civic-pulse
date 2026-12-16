@@ -34,3 +34,44 @@
   outline: 2px solid var(--color-forest);
   outline-offset: 2px;
 }
+
+/* Landing page to results: the chat glides into place, the headline fades out, the results fade in. */
+::view-transition-group(.vt-morph) {
+  animation-duration: 500ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(.vt-morph),
+::view-transition-new(.vt-morph) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+::view-transition-old(.vt-fade-out) {
+  animation: 180ms ease-out both vt-fade reverse;
+}
+::view-transition-new(.vt-fade-up) {
+  animation:
+    350ms ease-out 150ms both vt-fade,
+    500ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both vt-rise;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 250ms;
+}
+@keyframes vt-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-rise {
+  from {
+    transform: translateY(24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

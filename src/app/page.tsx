@@ -25,7 +25,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <RefreshButton key={city.slug} city={city.slug} cityName={city.name} auto={!city.refreshed_at} />
       </section>
 
-      <section className="grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-center text-cream lg:grid-cols-4">
+      <section id="pulse-stats" className="scroll-mt-28 grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-center text-cream lg:grid-cols-4">
         {[
           ["Organizations", st.orgs],
           ["Policy signals", st.policies],

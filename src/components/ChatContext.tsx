@@ -89,10 +89,13 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
       setMessages([...next, { ...j, role: "assistant", followUp: j.type === "follow_up" }]);
       if (j.city && j.city.slug !== slug) {
         router.push(`/?city=${j.city.slug}`);
-        window.scrollTo({ top: 0 });
         router.refresh();
-      } else if (j.newOrgs) {
-        router.refresh();
+      } else {
+        if (j.newOrgs) router.refresh();
+        // A new answer on the results page: bring the big numbers back into view (not the very top).
+        // Phones skip this, since the chat sits above the results there and the answer would scroll away.
+        const stats = document.getElementById("pulse-stats");
+        if (stats && window.innerWidth >= 768) stats.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     } catch (e) {
       // Put the message back so it can be sent again.
