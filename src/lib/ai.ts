@@ -14,7 +14,8 @@ import {
   type Signal,
 } from "./db";
 
-const MODEL = "claude-opus-5-5";
+// Fable 5.2 is the team default. Set CLAUDE_MODEL (e.g. in .env) to use another model on your machine.
+const MODEL = process.env.CLAUDE_MODEL || "claude-fable-5-2";
 
 const placeName = (c: City) => (c.region && c.region !== c.name ? `${c.name}, ${c.region}` : c.name);
 
