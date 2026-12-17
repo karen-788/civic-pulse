@@ -36,14 +36,14 @@ export default function Start() {
   return (
     <ViewTransition update="vt-swap" exit="vt-fade-out" default="none">
       <div className="mx-auto flex min-h-[70vh] max-w-3xl flex-col items-center justify-center gap-8 text-center">
-        <h1 id="start-question" className="font-serif text-5xl leading-[0.95] tracking-[-0.03em] text-balance sm:text-7xl">
+        <h1 className="font-serif text-5xl leading-[0.95] tracking-[-0.03em] text-balance sm:text-7xl">
           {place ? (
             <>
               What do you want to know about <em>{cityName}?</em>
             </>
           ) : (
             <>
-              What&apos;s <em>your city?</em>
+              See who&apos;s helping <em className="block">in your city.</em>
             </>
           )}
         </h1>
@@ -53,11 +53,11 @@ export default function Start() {
               <input
                 key={place ? "question" : "city"}
                 autoFocus={!!place}
-                aria-labelledby="start-question"
+                aria-label={place ? `What do you want to know about ${cityName}?` : "What's your city?"}
                 autoComplete={place ? "off" : "address-level2"}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder={place ? "Ask anything" : "Oakland, CA"}
+                placeholder={place ? "Ask anything" : "What's your city?"}
                 className="min-w-0 flex-1 bg-transparent px-3 py-2 text-lg outline-none! placeholder:text-ink/60"
               />
               <button disabled={!draft.trim()} aria-label={place ? "Ask" : "Next"} className="btn px-3!">
