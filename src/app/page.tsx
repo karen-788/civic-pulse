@@ -1,5 +1,5 @@
 import FirstSearch from "@/components/FirstSearch";
-import SignalCard from "@/components/SignalCard";
+import SignalList from "@/components/SignalList";
 import { getCity, listSignals, stats } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -34,13 +34,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
 
       <section className="space-y-4">
         <FirstSearch key={city.slug} city={city.slug} cityName={city.name} auto={!city.refreshed_at} empty={signals.length === 0} />
-        {signals.length > 0 && (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {signals.map((s) => (
-              <SignalCard key={s.id} s={s} />
-            ))}
-          </div>
-        )}
+        {/* Plain copies: database rows can't be passed to a client component as they are. */}
+        <SignalList city={city.slug} signals={signals.map((s) => ({ ...s, orgs: s.orgs.map((o) => ({ ...o })) }))} />
       </section>
     </div>
   );

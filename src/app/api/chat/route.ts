@@ -1,4 +1,5 @@
-import { answerQuestion, planChat, type ChatMessage } from "@/lib/ai";
+import { after } from "next/server";
+import { answerQuestion, linkOrgsToSignals, planChat, type ChatMessage } from "@/lib/ai";
 import { CityLimitError, ensureCity, getCity, listCities, unsavedCity, type City } from "@/lib/db";
 
 export const maxDuration = 180;
@@ -45,6 +46,8 @@ export async function POST(req: Request) {
     const text = saved
       ? answer
       : `${answer}\n\n(CivicPulse has added as many new cities as it can today, so this answer comes straight from a live web search and ${city.name} isn't saved yet.)`;
+    // Orgs this answer added can be relevant to stories already on the city page. Linked after the reply is sent, so it doesn't wait.
+    if (saved && rest.newOrgs) after(() => linkOrgsToSignals(city).catch((e) => console.error("Org linking failed:", e)));
     return Response.json({ type: "answer", text, city: cityRef, ...rest });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });

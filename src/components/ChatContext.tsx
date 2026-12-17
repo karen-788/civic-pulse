@@ -12,6 +12,8 @@ export type Message = {
   // slug is empty for orgs that aren't saved (a city over the daily limit); they link to their own site if known.
   orgs?: { slug: string; name: string; why: string; website?: string | null }[];
   sources?: { title: string; url: string }[];
+  /** Every story on the city page related to the question, most relevant first. */
+  relatedIds?: number[];
   /** The city page the answer belongs to. Null or missing for questions and cities that aren't saved. */
   city?: { slug: string; name: string } | null;
 };

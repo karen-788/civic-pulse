@@ -308,6 +308,28 @@ export function touchOrg(id: number) {
   db().prepare("UPDATE orgs SET updated_at = datetime('now') WHERE id = ?").run(id);
 }
 
+/** A city's stories with fewer than `min` linked organizations, newest first. */
+export function signalsNeedingOrgs(city: string, min = 2, limit = 100): Signal[] {
+  const ids = db()
+    .prepare(
+      `SELECT s.id FROM signals s WHERE s.city = ? AND (SELECT COUNT(*) FROM signal_orgs so WHERE so.signal_id = s.id) < ?
+       ORDER BY COALESCE(s.published_at, s.created_at) DESC LIMIT ?`
+    )
+    .all(city, min, limit)
+    .map((r) => Number((r as { id: number }).id));
+  const want = new Set(ids);
+  return listSignals({ city, limit: 1000 }).filter((s) => want.has(s.id));
+}
+
+/** Links organizations to an existing story. Links it already has are kept. */
+export function linkSignalOrgs(signalId: number, links: { orgId: number; reason: string }[]) {
+  const link = db().prepare("INSERT OR IGNORE INTO signal_orgs (signal_id, org_id, reason) VALUES (?, ?, ?)");
+  for (const l of links) {
+    link.run(signalId, l.orgId, l.reason);
+    touchOrg(l.orgId);
+  }
+}
+
 export function signalExists(city: string, url: string): boolean {
   return !!db().prepare("SELECT 1 FROM signals WHERE city = ? AND url = ?").get(city, url);
 }

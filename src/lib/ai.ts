@@ -5,10 +5,12 @@ import { z } from "zod";
 import {
   createOrg,
   createSignal,
+  linkSignalOrgs,
   listOrgs,
   listSignals,
   SF_SLUG,
   signalExists,
+  signalsNeedingOrgs,
   type City,
   type Org,
   type Signal,
@@ -188,7 +190,7 @@ You read fresh news found by web search and turn the relevant pieces into "signa
 Keep only articles that matter to ${place} community organizations, the people they serve, or their funding: local programs, service changes, funding news, and laws or budget decisions (city, county, state or federal) that affect nonprofits.
 Also keep recent incidents in ${place} that community organizations respond to: hate crimes and attacks, police or federal agent shootings and use of force, immigration enforcement, protests and vigils, evictions and displacement, and community violence. Describe them neutrally, attribute disputed claims ("police said", "witnesses said"), and include no personal details about victims beyond what the article says.
 Skip anything else, including national stories with no local angle.
-Link a signal to a directory org only when the article names it or the org clearly works on that issue in that neighborhood; say why in the reason.
+Link each signal to the 1-3 directory orgs most relevant to it: ones the article names first, then ones that work on that issue in that area (citywide groups count). Say why in the reason.
 When several articles cover the same story, keep only the best source. Skip stories already in the feed.
 Be factual: use only what the article says.`,
         `Directory:\n${orgDirectory(orgs)}\n\nAlready in the feed:\n${titles.map((t) => `- ${t}`).join("\n") || "(nothing yet)"}\n\nArticles:\n\n${list(batch)}`,
@@ -235,6 +237,63 @@ Be factual: use only what the article says.`,
     if (id) added++;
   }
   return { searched, articles: articles.length, added, newOrgs };
+}
+
+// ---------------------------------------------------------------------------
+// Org links: every story lists the community groups most relevant to it.
+// A city's first news is read while its directory is still being built, and
+// orgs keep being added later, so stories are linked again once orgs exist.
+// ---------------------------------------------------------------------------
+
+const OrgLinkSchema = z.object({
+  links: z.array(
+    z.object({
+      signal_id: z.number(),
+      orgs: z
+        .array(z.object({ slug: z.string(), reason: z.string().describe("One short sentence on why this group is relevant to the story") }))
+        .describe("1-3 directory orgs, most relevant first"),
+    })
+  ),
+});
+
+const SIGNALS_PER_LINK_BATCH = 15;
+
+/** Gives each story with fewer than two linked orgs the most relevant ones from the city's directory. Returns the number of links added. */
+export async function linkOrgsToSignals(city: City): Promise<number> {
+  const orgs = listOrgs(city.slug);
+  const signals = signalsNeedingOrgs(city.slug);
+  if (!orgs.length || !signals.length) return 0;
+  const place = placeName(city);
+  const batches = Array.from({ length: Math.ceil(signals.length / SIGNALS_PER_LINK_BATCH) }, (_, i) =>
+    signals.slice(i * SIGNALS_PER_LINK_BATCH, (i + 1) * SIGNALS_PER_LINK_BATCH)
+  );
+  const results = await Promise.all(
+    batches.map((batch) =>
+      claudeJSON(
+        OrgLinkSchema,
+        `You match local news stories in ${place} to the community organizations and nonprofits most relevant to them: groups named in the story, groups that serve the people affected, or groups that respond to or work on that issue in that area. Citywide groups count.
+For every story, pick the 1-3 most relevant orgs from the directory, best first, using only slugs from the directory. Leave out government agencies. Skip an org the story already lists. Give a story no orgs only if nothing in the directory relates to it at all.`,
+        `Directory:\n${orgDirectory(orgs)}\n\nStories:\n\n${batch
+          .map((s) => `id=${s.id} | ${s.title}\nTopics: ${s.topics.join(", ")}\n${s.summary}\nAlready lists: ${s.orgs.map((o) => o.slug).join(", ") || "none"}`)
+          .join("\n\n")}`
+      ).catch((e) => (console.error("Org linking failed:", e), { links: [] }))
+    )
+  );
+  let added = 0;
+  for (const { signal_id, orgs: picks } of results.flatMap((r) => r.links)) {
+    const signal = signals.find((s) => s.id === signal_id);
+    if (!signal) continue;
+    const have = new Set(signal.orgs.map((o) => o.slug));
+    const links = picks
+      .filter((p) => !have.has(p.slug))
+      .map((p) => ({ org: orgs.find((o) => o.slug === p.slug), reason: p.reason }))
+      .filter((l): l is { org: Org; reason: string } => !!l.org)
+      .slice(0, 3)
+      .map((l) => ({ orgId: l.org.id, reason: l.reason }));
+    linkSignalOrgs(signal.id, links);
+    added += links.length;
+  }
+  return added;
 }
 
 // ---------------------------------------------------------------------------
@@ -421,6 +480,9 @@ Decide what happens next in the conversation.
 const AnswerSchema = z.object({
   answer: z.string().describe("A short answer in plain language, 1-3 paragraphs, no markdown"),
   signal_ids: z.array(z.number()).describe("Up to 6 ids of the recent signals that best match the question, best first"),
+  related_signal_ids: z
+    .array(z.number())
+    .describe("Every id of the recent signals related to the question or its topic, most relevant first, including the ones in signal_ids. Empty if none relate"),
   recommended_orgs: z.array(z.object({ slug: z.string(), why: z.string() })).describe("Directory orgs that fit the question"),
   found_orgs: z
     .array(FoundOrgSchema.extend({ why: z.string().describe("A few words on how it fits the question") }))
@@ -466,6 +528,8 @@ Start with the answer itself. The reader doesn't know how this app works, so nev
     answer: out.answer,
     suggestions: out.suggestions.slice(0, 3),
     signals: out.signal_ids.map((id) => signals.find((s) => s.id === id)).filter((s): s is Signal => !!s).slice(0, 6),
+    // The city page lists these first, in this order. signal_ids lead, in case the full list leaves one out.
+    relatedIds: [...new Set([...out.signal_ids, ...out.related_signal_ids])].filter((id) => signals.some((s) => s.id === id)),
     orgs: [...fits.values()],
     newOrgs,
     sources: out.sources.filter((s) => urls.has(s.url)),

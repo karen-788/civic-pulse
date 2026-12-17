@@ -1,4 +1,4 @@
-import { discoverOrgs, refreshFromWeb } from "@/lib/ai";
+import { discoverOrgs, linkOrgsToSignals, refreshFromWeb } from "@/lib/ai";
 import { claimFirstRefresh, getCity, setDiscovered, setRefreshed } from "@/lib/db";
 
 export const maxDuration = 300;
@@ -15,6 +15,8 @@ export async function POST(req: Request) {
       city.discovered_at ? 0 : discoverOrgs(city).catch((e) => (console.error("Org discovery failed:", e), null)),
     ]);
     if (found !== null && !city.discovered_at) setDiscovered(city.slug);
+    // Now that the directory and the news are both in, give every story its most relevant groups.
+    await linkOrgsToSignals(city).catch((e) => console.error("Org linking failed:", e));
     setRefreshed(city.slug, true);
     return Response.json({ ...result, newOrgs: result.newOrgs + (found ?? 0) });
   } catch (e) {

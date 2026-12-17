@@ -2,7 +2,15 @@
 import { startTransition, useState, ViewTransition } from "react";
 import AiNote from "./AiNote";
 import { useChat } from "./ChatContext";
-import { TOPICS } from "./topics";
+
+/** Example questions for the second step. The city is added when one is sent. */
+const EXAMPLES = [
+  "What organizations are working on food insecurity?",
+  "How can I help the youth in my community?",
+  "Who is working on homelessness?",
+  "Which groups support immigrant families?",
+  "Where can I volunteer or donate?",
+];
 
 /** The landing page: asks for the city, then what the person wants to know about it. The answer opens in the chat. */
 export default function Start() {
@@ -53,11 +61,11 @@ export default function Start() {
               <input
                 key={place ? "question" : "city"}
                 autoFocus={!!place}
-                aria-label={place ? `What do you want to know about ${cityName}?` : "What's your city?"}
+                aria-label={place ? `What do you want to know about ${cityName}?` : "What's your community? City, State"}
                 autoComplete={place ? "off" : "address-level2"}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder={place ? "Ask anything" : "What's your city?"}
+                placeholder={place ? "Ask a question about your community" : "What's your community? City, State"}
                 className="min-w-0 flex-1 bg-transparent px-3 py-2 text-lg outline-none! placeholder:text-ink/60"
               />
               <button disabled={!draft.trim()} aria-label={place ? "Ask" : "Next"} className="btn px-3!">
@@ -68,12 +76,15 @@ export default function Start() {
             </form>
           </ViewTransition>
           {place && (
-            <div className="flex flex-wrap justify-center gap-2">
-              {TOPICS.map(([label, question]) => (
-                <button key={label} onClick={() => ask(question)} className="rounded-full bg-sand px-4 py-1.5 text-sm font-medium text-ink/75 hover:bg-lilac hover:text-ink">
-                  {label}
-                </button>
-              ))}
+            <div className="flex w-full flex-col items-center gap-2">
+              <p className="text-sm font-semibold text-ink/75">Try asking</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {EXAMPLES.map((q) => (
+                  <button key={q} onClick={() => ask(q)} className="rounded-full bg-sand px-4 py-1.5 text-sm font-medium text-ink/75 hover:bg-lilac hover:text-ink">
+                    {q}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {place && (
@@ -81,6 +92,7 @@ export default function Start() {
               Change city
             </button>
           )}
+          {!place && <p className="-mt-2 text-sm text-ink/75">Enter your city and state, like <span className="font-semibold text-ink">Oakland, CA</span>.</p>}
           <AiNote />
         </div>
         {!place && (
