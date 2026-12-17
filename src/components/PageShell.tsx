@@ -29,7 +29,7 @@ export default function PageShell({ cities, sfSlug, children }: { cities: Record
 
   if (landing) {
     return (
-      <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 pb-6 pt-4 sm:px-6">
         <ViewTransition exit="vt-fade-out" default="none">
           <div>
             <Welcome />
