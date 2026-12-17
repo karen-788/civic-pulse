@@ -108,7 +108,7 @@ export default function ChatBar() {
               ask(text);
             }
           }}
-          placeholder={last?.followUp ? "Type your answer" : cityName ? `Ask about ${cityName}, or another city` : "Ask about groups, news, policy or needs. You can name a city here too"}
+          placeholder={last?.followUp ? "Type your answer" : cityName ? `Ask about ${cityName}, or another city` : "For example: homelessness, food access, immigrant rights, youth programs"}
           className="max-h-48 min-h-[3.25rem] min-w-0 flex-1 resize-none rounded-lg border border-ink/30 bg-cream px-4 py-2.5 leading-snug [field-sizing:content] placeholder:text-ink/60"
         />
         <button disabled={busy || !text.trim()} className="btn">
