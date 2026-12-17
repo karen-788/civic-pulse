@@ -1,21 +1,21 @@
 "use client";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useRef, ViewTransition } from "react";
-import ChatBar, { AboutBlurb } from "./ChatBar";
+import ChatBar from "./ChatBar";
 import { useChat } from "./ChatContext";
 import SectionNav from "./SectionNav";
-import Welcome from "./Welcome";
+import Start from "./Start";
 
 /**
- * Landing page (no city yet): the headline, then the chat across the page, then what the site is for.
+ * Landing page (no city yet): one question at a time, the city and then what to know about it, then the chat.
  * Everywhere else: sections and their content on the left three fifths, the chat on the right two fifths
  * (half and half on tablets). On phones the chat comes first.
- * Going from the landing page to a city's results animates: the chat glides into place, the headline fades out
- * and the results fade in. Changing section or city, and new results arriving, crossfade the left side only. Chat messages
+ * Going from the landing page to a city's results animates: the chat glides into place and
+ * the results fade in. Changing section or city, and new results arriving, crossfade the left side only. Chat messages
  * appear without animation (view transitions; browsers without them just switch).
  */
 export default function PageShell({ cities, sfSlug, children }: { cities: Record<string, string>; sfSlug: string; children: React.ReactNode }) {
-  const { cityName } = useChat();
+  const { cityName, chatting } = useChat();
   const pathname = usePathname();
   const slug = useSearchParams().get("city") ?? "";
   const landing = pathname === "/" && !cityName;
@@ -30,23 +30,17 @@ export default function PageShell({ cities, sfSlug, children }: { cities: Record
   if (landing) {
     return (
       <div className="mx-auto max-w-6xl px-4 pb-6 pt-4 sm:px-6">
-        <ViewTransition exit="vt-fade-out" default="none">
-          <div>
-            <Welcome />
+        {chatting ? (
+          <div className="mx-auto flex min-h-[70vh] max-w-3xl flex-col justify-center">
+            <ViewTransition name="chat-panel" share="vt-morph" default="none">
+              <div>
+                <ChatBar />
+              </div>
+            </ViewTransition>
           </div>
-        </ViewTransition>
-        <div className="mx-auto max-w-3xl">
-          <ViewTransition name="chat-panel" share="vt-morph" default="none">
-            <div>
-              <ChatBar />
-            </div>
-          </ViewTransition>
-          <ViewTransition exit="vt-fade-out" default="none">
-            <div>
-              <AboutBlurb />
-            </div>
-          </ViewTransition>
-        </div>
+        ) : (
+          <Start />
+        )}
       </div>
     );
   }

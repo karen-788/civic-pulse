@@ -1,6 +1,6 @@
 import FirstSearch from "@/components/FirstSearch";
 import SignalCard from "@/components/SignalCard";
-import { getCity, listSignals, SF_SLUG, stats } from "@/lib/db";
+import { getCity, listSignals, stats } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -16,17 +16,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
     <div className="space-y-8">
       <section className="max-w-2xl">
         <h1 className="display">What&apos;s changing in <em>{city.name}</em></h1>
-        <p className="mt-4 text-lg text-ink/75">
-          News, {city.slug === SF_SLUG ? "City Hall and Sacramento" : "local and state"} policy, and updates from the orgs themselves, linked to who&apos;s doing the
-          work and what they need.
-        </p>
       </section>
 
       <section id="pulse-stats" className="scroll-mt-28 grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-center text-cream lg:grid-cols-4">
         {[
           ["Organizations", st.orgs],
-          ["Policy signals", st.policies],
-          ["News signals", st.news],
+          ["Policy", st.policies],
+          ["News", st.news],
           ["Urgent", st.urgent],
         ].map(([l, n]) => (
           <div key={l}>

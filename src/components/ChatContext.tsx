@@ -1,5 +1,5 @@
 "use client";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Signal } from "@/lib/db";
 
@@ -12,6 +12,8 @@ export type Message = {
   // slug is empty for orgs that aren't saved (a city over the daily limit); they link to their own site if known.
   orgs?: { slug: string; name: string; why: string; website?: string | null }[];
   sources?: { title: string; url: string }[];
+  /** The city page the answer belongs to. Null or missing for questions and cities that aren't saved. */
+  city?: { slug: string; name: string } | null;
 };
 
 type Chat = {
@@ -22,6 +24,8 @@ type Chat = {
   setText: (t: string) => void;
   send: (message: string) => void;
   cityName: string;
+  /** On the landing page: show the conversation instead of the opening question. */
+  chatting: boolean;
 };
 
 const ChatContext = createContext<Chat | null>(null);
@@ -40,6 +44,10 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
   const router = useRouter();
   const slug = useSearchParams().get("city") ?? "";
   const cityName = cities[slug] ?? "";
+  // Whether something was asked on this page. Starts over on every page, so going home shows the opening question again.
+  const page = `${usePathname()}?${slug}`;
+  const [asked, setAsked] = useState({ page, yes: false });
+  if (asked.page !== page) setAsked({ page, yes: false });
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,6 +83,7 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
     setText("");
     setErr(null);
     setBusy(true);
+    setAsked({ page, yes: true });
     try {
       const r = await fetch("/api/chat", {
         method: "POST",
@@ -107,8 +116,12 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
     }
   }
 
+  // Answers with a city are read on that city's page; anything else (like "Which Springfield?") continues here.
+  const last = messages.at(-1);
+  const chatting = asked.yes || (!!last && !last.city);
+
   return (
-    <ChatContext.Provider value={{ messages, busy, err, text, setText, send, cityName }}>
+    <ChatContext.Provider value={{ messages, busy, err, text, setText, send, cityName, chatting }}>
       {children}
     </ChatContext.Provider>
   );
