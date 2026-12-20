@@ -1,29 +1,18 @@
 "use client";
 import Link from "next/link";
 import type { Org } from "@/lib/db";
-import { issueWords, sharesTopic, topicWords, useLatestAnswer } from "./relevance";
+import { rankOrgs, useLatestAnswer } from "./relevance";
 
 const SOURCE: Record<string, string> = { news: "Discovered in the news", org: "Added by the org", web: "Found on the web", seed: "" };
 
 /**
- * A city's organizations. Those relevant to the latest chat answer about this city come first: the ones it recommended,
- * then the ones linked to its stories, then any others working on the same issue. Everything else follows in the usual order.
+ * A city's organizations. After a chat answer about this city, all of them are sorted from most to least relevant to the
+ * conversation: the ones it recommended, then the ones linked to its stories, then the rest by how well they match.
  * `storyOrgs` maps each story id to the slugs of its linked orgs; `counts` is how many stories each org is linked to.
  */
 export default function OrgList({ city, orgs, storyOrgs, counts }: { city: string; orgs: Org[]; storyOrgs: Record<number, string[]>; counts: Record<string, number> }) {
-  const { answer, storyIds, orgSlugs } = useLatestAnswer(city);
-  const bySlug = new Map(orgs.map((o) => [o.slug, o]));
-  const ordered = [...orgSlugs, ...storyIds.flatMap((id) => storyOrgs[id] ?? [])];
-  const ranked = [...new Set(ordered)].map((slug) => bySlug.get(slug)).filter((o): o is Org => !!o);
-  // Backup: any other org working on the same issue as the answer's best stories and orgs (like housing).
-  const stories = answer?.signals ?? [];
-  const words = new Set([...issueWords(stories), ...topicWords(ranked.slice(0, 3).flatMap((o) => o.focus_areas))]);
-  const rankedSlugs = new Set(ranked.map((o) => o.slug));
-  // An org's focus areas can miss its issue (a housing court group listed under tenant rights), so its name and mission count too.
-  const sameIssue = answer ? orgs.filter((o) => !rankedSlugs.has(o.slug) && sharesTopic([...o.focus_areas, o.name, o.mission], words)) : [];
-  const top = [...ranked, ...sameIssue];
-  const topSlugs = new Set(top.map((o) => o.slug));
-  const rest = orgs.filter((o) => !topSlugs.has(o.slug));
+  const { answer, terms, asks, storyIds, orgSlugs } = useLatestAnswer(city);
+  const { top, rest } = answer ? rankOrgs(orgs, orgSlugs, storyIds, storyOrgs, terms, asks) : { top: [], rest: orgs };
 
   const grid = (list: Org[]) => (
     <div className="grid gap-3 lg:grid-cols-2">

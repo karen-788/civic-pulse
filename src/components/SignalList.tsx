@@ -1,23 +1,18 @@
 "use client";
 import type { Signal } from "@/lib/db";
-import { issueWords, sharesTopic, useLatestAnswer } from "./relevance";
+import { rankStories, useLatestAnswer } from "./relevance";
 import SignalCard from "./SignalCard";
 
 /**
- * A city's stories. Every story related to the latest chat answer about this city comes first, most relevant first,
- * then everything else by urgency and date.
+ * A city's stories. After a chat answer about this city, all of them are sorted from most to least relevant to the
+ * conversation, with the relevant ones under their own heading. Before any answer, they go by urgency and date.
  */
 export default function SignalList({ city, signals }: { city: string; signals: Signal[] }) {
-  const { answer, storyIds } = useLatestAnswer(city);
-  const byId = new Map([...(answer?.signals ?? []), ...signals].map((s) => [s.id, s]));
-  const ranked = storyIds.map((id) => byId.get(id)).filter((s): s is Signal => !!s);
-  // Backup for stories the answer didn't list: any on the same issue as its best matches (like housing) come next.
-  const words = issueWords(ranked);
-  const rankedIds = new Set(ranked.map((s) => s.id));
-  const sameIssue = signals.filter((s) => !rankedIds.has(s.id) && sharesTopic(s.topics, words));
-  const top = [...ranked, ...sameIssue];
-  const ids = new Set(top.map((s) => s.id));
-  const rest = signals.filter((s) => !ids.has(s.id));
+  const { answer, terms, asks, storyIds } = useLatestAnswer(city);
+  // Stories the answer picked but the page doesn't list yet (just found) are added.
+  const known = new Set(signals.map((s) => s.id));
+  const all = [...signals, ...(answer?.signals ?? []).filter((s) => !known.has(s.id))];
+  const { top, rest } = answer ? rankStories(all, storyIds, terms, asks) : { top: [], rest: signals };
 
   return (
     <>

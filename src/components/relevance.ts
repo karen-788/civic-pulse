@@ -1,38 +1,119 @@
 "use client";
-import type { Signal } from "@/lib/db";
+import type { Org, Signal } from "@/lib/db";
 import { useChat } from "./ChatContext";
 
-// Words too general to say two topics are the same issue.
-const GENERAL = new Set(["community", "services", "service", "nonprofit", "nonprofits", "funding", "city", "local", "public", "programs", "program", "support", "budget", "government"]);
+// Words that say nothing about which issue a question is about, including what the person wants to do (volunteer, donate,
+// track policy): those fit almost any story, so they'd pull in unrelated ones.
+const STOP = new Set(
+  `a about after again all also an and any are as at be been being but by can could did do does doing for from get getting give had has have
+  help helping helps how i if in into is it its just like many may me more most my near need needs new not of on or our out over please
+  some such than that the their them then there these they this those to up us want was way we were what when where which who whom why will
+  with would you your yours city cities local community communities area areas organization organizations org orgs group groups nonprofit
+  nonprofits people person working works work service services program programs support supports find know tell list show anyone someone
+  today right now recent recently news update updates issue issues happening going
+  volunteer volunteers volunteering donate donating donation donations donor give giving fund funds funder funders money track
+  tracking watch policy policies law laws bill bills join involved`.split(/\s+/)
+);
 
-/** The meaningful words in a list of topics, like "affordable housing" -> affordable, housing. */
-export function topicWords(topics: string[]) {
+/** A word's plain form, so "families" matches "family" and "programs" matches "program". */
+function stem(w: string) {
+  if (w.length > 5 && w.endsWith("ies")) return w.slice(0, -3) + "y";
+  if (w.length > 5 && w.endsWith("ing")) return w.slice(0, -3);
+  if (w.length > 4 && w.endsWith("es") && !w.endsWith("ses")) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0, -1);
+  return w;
+}
+
+/** The meaningful words in some text, in their plain form. */
+export function words(text: string, extraStop: Set<string> = new Set()) {
   return new Set(
-    topics
-      .flatMap((t) => t.toLowerCase().split(/[^a-z]+/))
-      .filter((w) => w.length > 3 && !GENERAL.has(w))
+    text
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((w) => w.length > 2 && !STOP.has(w) && !extraStop.has(w))
+      .map(stem)
   );
 }
 
-/** Whether any of these topics shares a word with `words`. */
-export function sharesTopic(topics: string[], words: Set<string>) {
-  return [...topicWords(topics)].some((w) => words.has(w));
+/** How much `text` overlaps the conversation's words, each shared word counting its weight. */
+function overlap(text: string, terms: Map<string, number>) {
+  let score = 0;
+  for (const w of words(text)) score += terms.get(w) ?? 0;
+  return score;
 }
 
 /**
- * What the latest chat answer about this city points to, for putting the most relevant stories and organizations first:
- * its stories and orgs, most relevant first, and the issue words of its best matches (the backup for anything it left out).
+ * The latest chat answer about this city, and what it was about. `terms` weighs each meaningful word of the conversation:
+ * the person's question counts most, then the topics of the stories the answer picked, then (lightly) the answer's own text.
  */
 export function useLatestAnswer(city: string) {
   const { messages } = useChat();
-  const answer = messages.findLast((m) => m.role === "assistant" && m.city?.slug === city && !m.followUp);
+  const at = messages.findLastIndex((m) => m.role === "assistant" && m.city?.slug === city && !m.followUp);
+  const answer = at >= 0 ? messages[at] : undefined;
+  // The question is every message the person sent since the answer before this one (a follow-up exchange counts too).
+  const prev = messages.slice(0, Math.max(at, 0)).findLastIndex((m) => m.role === "assistant" && !m.followUp);
+  const asked = answer ? messages.slice(prev + 1, at).filter((m) => m.role === "user").map((m) => m.text).join(" ") : "";
+  const placeWords = words(answer?.city?.name ?? "");
+  const terms = new Map<string, number>();
+  const add = (text: string, weight: number) => {
+    for (const w of words(text, placeWords)) terms.set(w, Math.max(terms.get(w) ?? 0, weight));
+  };
+  if (answer) {
+    // The answer's wording only breaks ties: it mentions many things in passing.
+    add(answer.text, 0.25);
+    add((answer.signals ?? []).slice(0, 3).flatMap((s) => s.topics).join(" "), 1);
+    add(asked, 4);
+  }
   // Older answers only carry their top few stories, without the full ranking.
   const storyIds = answer?.relatedIds ?? answer?.signals?.map((s) => s.id) ?? [];
   const orgSlugs = (answer?.orgs ?? []).map((o) => o.slug).filter(Boolean);
-  return { answer, storyIds, orgSlugs };
+  const asks = words(asked, placeWords);
+  return { answer, terms, asks, storyIds, orgSlugs };
 }
 
-/** The issue words of the best few stories an answer matched. */
-export function issueWords(best: Signal[]) {
-  return topicWords(best.slice(0, 3).flatMap((s) => s.topics));
+/**
+ * Sorts items from most to least relevant: `picked` ones (chosen by the answer) in their order, then `strong` matches
+ * (a word of the question in the title, name, topics or focus areas), then the rest; within a group, by `score`.
+ * The relevant group is the picked and strong ones.
+ */
+function rank<T>(items: T[], picked: (t: T) => number, score: (t: T) => number, strong: (t: T) => boolean) {
+  const scored = items.map((t, i) => {
+    const p = picked(t);
+    return { t, i, p, s: score(t), tier: p >= 0 ? 0 : strong(t) ? 1 : 2 };
+  });
+  scored.sort((a, b) => a.tier - b.tier || (a.tier === 0 ? a.p - b.p : b.s - a.s || a.i - b.i));
+  return { top: scored.filter((x) => x.tier < 2).map((x) => x.t), rest: scored.filter((x) => x.tier === 2).map((x) => x.t) };
+}
+
+/** Whether `text` has any of the question's words. */
+const mentions = (text: string, asks: Set<string>) => [...words(text)].some((w) => asks.has(w));
+
+/** A city's stories, most relevant to the latest answer first. The answer's own picks lead; the rest go by shared words. */
+export function rankStories(signals: Signal[], storyIds: number[], terms: Map<string, number>, asks: Set<string>) {
+  const pos = new Map(storyIds.map((id, i) => [id, i]));
+  return rank(
+    signals,
+    (s) => pos.get(s.id) ?? -1,
+    (s) => overlap(s.title, terms) * 2 + overlap(s.topics.join(" "), terms) * 2 + overlap(`${s.summary} ${s.impact ?? ""}`, terms),
+    (s) => mentions(`${s.title} ${s.topics.join(" ")}`, asks)
+  );
+}
+
+/**
+ * A city's organizations, most relevant to the latest answer first: the ones it recommended, then ones whose name or focus
+ * matches the question, then the rest by shared words. Orgs linked to the answer's stories get a boost among the rest.
+ */
+export function rankOrgs(orgs: Org[], orgSlugs: string[], storyIds: number[], storyOrgs: Record<number, string[]>, terms: Map<string, number>, asks: Set<string>) {
+  const pos = new Map(orgSlugs.map((slug, i) => [slug, i]));
+  const linked = new Set(storyIds.flatMap((id) => storyOrgs[id] ?? []));
+  return rank(
+    orgs,
+    (o) => pos.get(o.slug) ?? -1,
+    (o) =>
+      (linked.has(o.slug) ? 10 : 0) +
+      overlap(o.name, terms) * 2 +
+      overlap(o.focus_areas.join(" "), terms) * 2 +
+      overlap(`${o.mission} ${o.needs.join(" ")}`, terms),
+    (o) => mentions(`${o.name} ${o.focus_areas.join(" ")}`, asks)
+  );
 }
