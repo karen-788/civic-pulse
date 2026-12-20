@@ -12,28 +12,48 @@ const EXAMPLES = [
   "Where can I volunteer or donate?",
 ];
 
-const STATES: Record<string, string> = {
-  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware",
-  DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
-  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota",
-  MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
-  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon",
-  PA: "Pennsylvania", PR: "Puerto Rico", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas",
-  UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+// Each state with a real, well-known city in it, used as the example when someone types only the state.
+const STATES: Record<string, [name: string, city: string]> = {
+  AL: ["Alabama", "Birmingham"], AK: ["Alaska", "Anchorage"], AZ: ["Arizona", "Phoenix"], AR: ["Arkansas", "Little Rock"],
+  CA: ["California", "Oakland"], CO: ["Colorado", "Denver"], CT: ["Connecticut", "Hartford"], DE: ["Delaware", "Wilmington"],
+  FL: ["Florida", "Miami"], GA: ["Georgia", "Atlanta"], HI: ["Hawaii", "Honolulu"], ID: ["Idaho", "Boise"],
+  IL: ["Illinois", "Chicago"], IN: ["Indiana", "Indianapolis"], IA: ["Iowa", "Des Moines"], KS: ["Kansas", "Wichita"],
+  KY: ["Kentucky", "Louisville"], LA: ["Louisiana", "New Orleans"], ME: ["Maine", "Portland"], MD: ["Maryland", "Baltimore"],
+  MA: ["Massachusetts", "Boston"], MI: ["Michigan", "Detroit"], MN: ["Minnesota", "Minneapolis"], MS: ["Mississippi", "Jackson"],
+  MO: ["Missouri", "St. Louis"], MT: ["Montana", "Billings"], NE: ["Nebraska", "Omaha"], NV: ["Nevada", "Las Vegas"],
+  NH: ["New Hampshire", "Manchester"], NJ: ["New Jersey", "Newark"], NM: ["New Mexico", "Albuquerque"], NY: ["New York", "New York City"],
+  NC: ["North Carolina", "Charlotte"], ND: ["North Dakota", "Fargo"], OH: ["Ohio", "Columbus"], OK: ["Oklahoma", "Oklahoma City"],
+  OR: ["Oregon", "Portland"], PA: ["Pennsylvania", "Philadelphia"], PR: ["Puerto Rico", "San Juan"], RI: ["Rhode Island", "Providence"],
+  SC: ["South Carolina", "Charleston"], SD: ["South Dakota", "Sioux Falls"], TN: ["Tennessee", "Nashville"], TX: ["Texas", "Houston"],
+  UT: ["Utah", "Salt Lake City"], VT: ["Vermont", "Burlington"], VA: ["Virginia", "Richmond"], WA: ["Washington", "Seattle"],
+  WV: ["West Virginia", "Charleston"], WI: ["Wisconsin", "Milwaukee"], WY: ["Wyoming", "Cheyenne"],
 };
-const STATE_NAMES = new Map(Object.entries(STATES).flatMap(([abbr, name]) => [[abbr.toLowerCase(), name], [name.toLowerCase(), name]]));
+type State = { name: string; city: string };
+const STATE_NAMES = new Map<string, State>(
+  Object.entries(STATES).flatMap(([abbr, [name, city]]) => [
+    [abbr.toLowerCase(), { name, city }],
+    [name.toLowerCase(), { name, city }],
+  ])
+);
+// Names that already say the state: Washington, DC is its own district, and New York City is unmistakable.
+const WHOLE_PLACES: Record<string, string> = {
+  dc: "Washington, DC", "washington dc": "Washington, DC", "district of columbia": "Washington, DC", "washington district of columbia": "Washington, DC",
+  "new york city": "New York City, New York", nyc: "New York City, New York",
+};
 
 /**
  * Checks a typed location has both a city and a state. Returns the place to use, or what's missing.
  * "Oakland, CA", "Oakland CA" and "Oakland, California" all pass; so does a city with a country after a comma, like "London, UK".
  */
-function checkPlace(value: string): { place: string } | { missing: "state"; city: string } | { missing: "city"; state: string } {
+function checkPlace(value: string): { place: string } | { missing: "state"; city: string } | { missing: "city"; state: State } {
   let text = value.replace(/\s+/g, " ").replace(/[.,\s]+$/, "").trim();
   // "oakland ca" reads as "Oakland ca" (the state is filled in below). Anything with capitals is left as typed.
   if (text === text.toLowerCase()) text = text.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/, ([A-Z][a-z])$/, (_, c: string) => `, ${c.toUpperCase()}`);
   const [first, ...more] = text.split(",").map((p) => p.trim());
   const second = more.join(", ");
   const stateOf = (t: string) => STATE_NAMES.get(t.toLowerCase().replace(/\./g, ""));
+  const whole = WHOLE_PLACES[text.toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ")];
+  if (whole) return { place: whole };
   if (second) {
     // "California, Oakland": the parts are the wrong way round.
     if (stateOf(first) && !stateOf(second)) return { place: `${second}, ${first}` };
@@ -44,7 +64,7 @@ function checkPlace(value: string): { place: string } | { missing: "state"; city
   const parts = first.split(" ");
   for (let n = Math.min(3, parts.length - 1); n >= 1; n--) {
     const state = stateOf(parts.slice(-n).join(" "));
-    if (state) return { place: `${parts.slice(0, -n).join(" ")}, ${state}` };
+    if (state) return { place: `${parts.slice(0, -n).join(" ")}, ${state.name}` };
   }
   return { missing: "state", city: first };
 }
@@ -56,6 +76,8 @@ export default function Start() {
   const [draft, setDraft] = useState("");
   // What's missing from the location typed, shown under the box until it's added.
   const [needs, setNeeds] = useState<string | null>(null);
+  // For a city typed without its state: the real places it could be, to pick from. Null while they load.
+  const [options, setOptions] = useState<string[] | null>([]);
   const cityName = place.split(",")[0];
 
   // A transition, so the two steps crossfade.
@@ -80,14 +102,22 @@ export default function Start() {
     const checked = checkPlace(value);
     if ("missing" in checked) {
       if (checked.missing === "state") {
-        setNeeds(`Which state is ${checked.city} in? Add it after a comma, like ${checked.city}, CA.`);
+        setNeeds("Which state?");
         setDraft(`${checked.city}, `);
+        setOptions(null);
+        fetch("/api/places", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ city: checked.city }) })
+          .then((r) => (r.ok ? r.json() : { places: [] }))
+          .then((j: { places?: string[] }) => setOptions(j.places ?? []))
+          .catch(() => setOptions([]));
       } else {
-        setNeeds(`Which city in ${checked.state}? Add it before the state, like Oakland, ${checked.state}.`);
+        setOptions([]);
+        const { name, city } = checked.state;
+        setNeeds(`Which city in ${name}? Add it before the state, like ${city}, ${name}.`);
       }
       return;
     }
     setNeeds(null);
+    setOptions([]);
     goTo(checked.place);
   }
 
@@ -151,12 +181,31 @@ export default function Start() {
                   !
                 </span>
                 {needs}
+                {options?.length === 0 && needs === "Which state?" && <span className="font-normal text-ink/75"> Add it after the comma.</span>}
               </p>
             ) : (
               <p id="place-hint" className="-mt-2 text-sm text-ink/75">
                 Enter your city and state, like <span className="font-semibold text-ink">Oakland, CA</span>.
               </p>
             ))}
+          {!place && needs === "Which state?" && options !== null && options.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-2">
+              {options.map((p) => (
+                <button
+                  key={p}
+                  onClick={() => {
+                    setNeeds(null);
+                    setOptions([]);
+                    goTo(p);
+                  }}
+                  className="rounded-full bg-sand px-4 py-1.5 text-sm font-medium text-ink/75 hover:bg-lilac hover:text-ink"
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
+          {!place && needs === "Which state?" && options === null && <p className="text-sm text-ink/60">Finding places with that name…</p>}
           <AiNote />
         </div>
         {!place && (

@@ -559,3 +559,21 @@ export async function matchSignals(city: City, question: string, answer: string)
     relatedIds: [...new Set([...out.signal_ids, ...out.related_signal_ids])].filter((id) => signals.some((s) => s.id === id)),
   };
 }
+
+const PlacesSchema = z.object({
+  places: z
+    .array(z.string())
+    .describe(
+      'Up to 4 real places with this name, best known first, as "City, State" with the full state name in the US or "City, Country" elsewhere. Empty if it is not a real place name'
+    ),
+});
+
+/** Real places a city name could mean, so someone who typed only the city can pick the state. */
+export async function suggestPlaces(city: string) {
+  const out = await claudeJSON(
+    PlacesSchema,
+    "Someone typed a city name without its state. List the real places they most likely mean. Never invent a place.",
+    `City: ${city}`
+  );
+  return out.places.slice(0, 4);
+}
