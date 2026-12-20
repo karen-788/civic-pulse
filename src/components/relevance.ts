@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import type { Org, Signal } from "@/lib/db";
-import { useChat } from "./ChatContext";
+import { useChat, type Message } from "./ChatContext";
 
 // Words that say nothing about which issue a question is about, including what the person wants to do (volunteer, donate,
 // track policy): those fit almost any story, so they'd pull in unrelated ones.
@@ -43,45 +43,56 @@ function overlap(text: string, terms: Map<string, number>) {
   return score;
 }
 
+// How many of the latest answers about a city shape its lists. Older questions fade, so the lists follow the conversation.
+const RECENT_ANSWERS = 3;
+
 /**
- * The latest chat answer about this city, and what it was about. `terms` weighs each meaningful word of the conversation:
- * the person's question counts most, then the topics of the stories the answer picked, then (lightly) the answer's own text.
+ * What the conversation about this city is after. The latest answer leads and each earlier one counts half as much,
+ * so the lists change with every new question. `terms` weighs each meaningful word: the person's questions count
+ * most, then the topics of the stories each answer picked, then (lightly) the answers' own text.
  */
 export function useLatestAnswer(city: string, hasStories: boolean) {
   const { messages, matchStories } = useChat();
-  const at = messages.findLastIndex((m) => m.role === "assistant" && m.city?.slug === city && !m.followUp);
-  const answer = at >= 0 ? messages[at] : undefined;
-  // The question is every message the person sent since the answer before this one (a follow-up exchange counts too).
-  const prev = messages.slice(0, Math.max(at, 0)).findLastIndex((m) => m.role === "assistant" && !m.followUp);
-  const asked = answer ? messages.slice(prev + 1, at).filter((m) => m.role === "user").map((m) => m.text).join(" ") : "";
-  // An answer given before the city's first news search picked no stories: match the ones found since.
-  const unmatched = !!answer && answer.matched === false && hasStories;
+  // Every answer about this city, with what the person asked since the answer before it (a follow-up exchange counts too).
+  const turns: { at: number; m: Message; asked: string }[] = [];
+  let start = 0;
+  messages.forEach((m, i) => {
+    if (m.role !== "assistant" || m.followUp) return;
+    const asked = messages.slice(start, i).filter((x) => x.role === "user").map((x) => x.text).join(" ");
+    if (m.city?.slug === city) turns.push({ at: i, m, asked });
+    start = i + 1;
+  });
+  const recent = turns.slice(-RECENT_ANSWERS).reverse();
+  const answer = recent[0]?.m;
+  // An answer given before the city's first news search picked no stories: match the ones found since, one at a time.
+  const pending = hasStories ? recent.find((t) => t.m.matched === false) : undefined;
   useEffect(() => {
-    if (unmatched) matchStories(at, asked);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when this answer first needs matching
-  }, [unmatched, at]);
+    if (pending) matchStories(pending.at, pending.asked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when an answer first needs matching
+  }, [pending?.at]);
   const placeWords = words(answer?.city?.name ?? "");
   const terms = new Map<string, number>();
   const add = (text: string, weight: number) => {
     for (const w of words(text, placeWords)) terms.set(w, Math.max(terms.get(w) ?? 0, weight));
   };
-  if (answer) {
-    // The answer's wording only breaks ties: it mentions many things in passing.
-    add(answer.text, 0.25);
-    add((answer.signals ?? []).slice(0, 3).flatMap((s) => s.topics).join(" "), 1);
-    add(asked, 4);
-  }
-  // Older answers only carry their top few stories, without the full ranking.
-  const storyIds = answer?.relatedIds ?? answer?.signals?.map((s) => s.id) ?? [];
-  const orgSlugs = (answer?.orgs ?? []).map((o) => o.slug).filter(Boolean);
-  const asks = words(asked, placeWords);
+  recent.forEach(({ m, asked }, k) => {
+    const fade = 0.5 ** k;
+    // An answer's wording only breaks ties: it mentions many things in passing.
+    add(m.text, 0.25 * fade);
+    add((m.signals ?? []).slice(0, 3).flatMap((s) => s.topics).join(" "), 1 * fade);
+    add(asked, 4 * fade);
+  });
+  // The latest answer's picks lead, then earlier ones'. Older answers only carry their top few stories.
+  const storyIds = [...new Set(recent.flatMap(({ m }) => m.relatedIds ?? m.signals?.map((s) => s.id) ?? []))];
+  const orgSlugs = [...new Set(recent.flatMap(({ m }) => (m.orgs ?? []).map((o) => o.slug).filter(Boolean)))];
+  const asks = new Set(recent.flatMap(({ asked }) => [...words(asked, placeWords)]));
   return { answer, terms, asks, storyIds, orgSlugs };
 }
 
 /**
  * Sorts items from most to least relevant: `picked` ones (chosen by the answer) in their order, then `strong` matches
  * (a word of the question in the title, name, topics or focus areas), then the rest; within a group, by `score`.
- * The relevant group is the picked and strong ones.
+ * The relevant group is the picked and strong ones, or else the few best scores.
  */
 function rank<T>(items: T[], picked: (t: T) => number, score: (t: T) => number, strong: (t: T) => boolean) {
   const scored = items.map((t, i) => {
@@ -89,6 +100,8 @@ function rank<T>(items: T[], picked: (t: T) => number, score: (t: T) => number, 
     return { t, i, p, s: score(t), tier: p >= 0 ? 0 : strong(t) ? 1 : 2 };
   });
   scored.sort((a, b) => a.tier - b.tier || (a.tier === 0 ? a.p - b.p : b.s - a.s || a.i - b.i));
+  // Nothing picked or matched outright: the best word matches still make up the relevant group.
+  if (!scored.some((x) => x.tier < 2)) for (const x of scored.slice(0, 6)) if (x.s > 0) x.tier = 1;
   return { top: scored.filter((x) => x.tier < 2).map((x) => x.t), rest: scored.filter((x) => x.tier === 2).map((x) => x.t) };
 }
 

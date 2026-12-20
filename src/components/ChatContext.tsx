@@ -82,6 +82,15 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
     }
   }, [messages, restored]);
 
+  // The chat lives only in this tab: closing it or leaving the site loses it, so ask first. Links within the site don't trigger this.
+  const hasChat = messages.some((m) => m.role === "user");
+  useEffect(() => {
+    if (!hasChat) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasChat]);
+
   async function send(message: string) {
     if (!message.trim() || busy) return;
     const next: Message[] = [...messages, { role: "user", text: message.trim() }];
