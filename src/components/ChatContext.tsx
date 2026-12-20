@@ -1,6 +1,6 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Signal } from "@/lib/db";
 
 export type Message = {
@@ -14,6 +14,8 @@ export type Message = {
   sources?: { title: string; url: string }[];
   /** Every story on the city page related to the question, most relevant first. */
   relatedIds?: number[];
+  /** False when the answer came before the city had any stories; the page then matches them once they're in. */
+  matched?: boolean;
   /** The city page the answer belongs to. Null or missing for questions and cities that aren't saved. */
   city?: { slug: string; name: string } | null;
 };
@@ -28,6 +30,8 @@ type Chat = {
   cityName: string;
   /** On the landing page: show the conversation instead of the opening question. */
   chatting: boolean;
+  /** Matches the city's stories to the answer at `at`, which came before they were found. Runs once per answer. */
+  matchStories: (at: number, question: string) => void;
 };
 
 const ChatContext = createContext<Chat | null>(null);
@@ -118,12 +122,32 @@ export function ChatProvider({ cities, children }: { cities: Record<string, stri
     }
   }
 
+  const matching = useRef(new Set<number>());
+  async function matchStories(at: number, question: string) {
+    const m = messages[at];
+    if (!m?.city || m.matched !== false || matching.current.has(at)) return;
+    matching.current.add(at);
+    let found: Pick<Message, "signals" | "relatedIds"> = {};
+    try {
+      const r = await fetch("/api/match", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ city: m.city.slug, question, answer: m.text }),
+      });
+      if (r.ok) found = await r.json();
+    } catch {
+      // The page falls back to matching words from the question.
+    }
+    // Marked done either way, so a failure doesn't retry on every render.
+    setMessages((ms) => ms.map((x, i) => (i === at && x.text === m.text ? { ...x, ...found, matched: true } : x)));
+  }
+
   // Answers with a city are read on that city's page; anything else (like "Which Springfield?") continues here.
   const last = messages.at(-1);
   const chatting = asked.yes || (!!last && !last.city);
 
   return (
-    <ChatContext.Provider value={{ messages, busy, err, text, setText, send, cityName, chatting }}>
+    <ChatContext.Provider value={{ messages, busy, err, text, setText, send, cityName, chatting, matchStories }}>
       {children}
     </ChatContext.Provider>
   );

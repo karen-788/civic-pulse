@@ -8,7 +8,7 @@ import SignalCard from "./SignalCard";
  * conversation, with the relevant ones under their own heading. Before any answer, they go by urgency and date.
  */
 export default function SignalList({ city, signals }: { city: string; signals: Signal[] }) {
-  const { answer, terms, asks, storyIds } = useLatestAnswer(city);
+  const { answer, terms, asks, storyIds } = useLatestAnswer(city, signals.length > 0);
   // Stories the answer picked but the page doesn't list yet (just found) are added.
   const known = new Set(signals.map((s) => s.id));
   const all = [...signals, ...(answer?.signals ?? []).filter((s) => !known.has(s.id))];

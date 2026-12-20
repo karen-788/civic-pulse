@@ -1,4 +1,5 @@
 "use client";
+import { useEffect } from "react";
 import type { Org, Signal } from "@/lib/db";
 import { useChat } from "./ChatContext";
 
@@ -46,13 +47,19 @@ function overlap(text: string, terms: Map<string, number>) {
  * The latest chat answer about this city, and what it was about. `terms` weighs each meaningful word of the conversation:
  * the person's question counts most, then the topics of the stories the answer picked, then (lightly) the answer's own text.
  */
-export function useLatestAnswer(city: string) {
-  const { messages } = useChat();
+export function useLatestAnswer(city: string, hasStories: boolean) {
+  const { messages, matchStories } = useChat();
   const at = messages.findLastIndex((m) => m.role === "assistant" && m.city?.slug === city && !m.followUp);
   const answer = at >= 0 ? messages[at] : undefined;
   // The question is every message the person sent since the answer before this one (a follow-up exchange counts too).
   const prev = messages.slice(0, Math.max(at, 0)).findLastIndex((m) => m.role === "assistant" && !m.followUp);
   const asked = answer ? messages.slice(prev + 1, at).filter((m) => m.role === "user").map((m) => m.text).join(" ") : "";
+  // An answer given before the city's first news search picked no stories: match the ones found since.
+  const unmatched = !!answer && answer.matched === false && hasStories;
+  useEffect(() => {
+    if (unmatched) matchStories(at, asked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when this answer first needs matching
+  }, [unmatched, at]);
   const placeWords = words(answer?.city?.name ?? "");
   const terms = new Map<string, number>();
   const add = (text: string, weight: number) => {

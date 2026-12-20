@@ -530,8 +530,32 @@ Start with the answer itself. The reader doesn't know how this app works, so nev
     signals: out.signal_ids.map((id) => signals.find((s) => s.id === id)).filter((s): s is Signal => !!s).slice(0, 6),
     // The city page lists these first, in this order. signal_ids lead, in case the full list leaves one out.
     relatedIds: [...new Set([...out.signal_ids, ...out.related_signal_ids])].filter((id) => signals.some((s) => s.id === id)),
+    // False when the city had no stories yet (its first search runs after this answer): the page matches them later.
+    matched: signals.length > 0,
     orgs: [...fits.values()],
     newOrgs,
     sources: out.sources.filter((s) => urls.has(s.url)),
+  };
+}
+
+const MatchSchema = AnswerSchema.pick({ signal_ids: true, related_signal_ids: true });
+
+/**
+ * Which of a city's stories relate to a question already answered. Used when the answer came before the city's first news
+ * search, so it couldn't pick any.
+ */
+export async function matchSignals(city: City, question: string, answer: string) {
+  const signals = listSignals({ city: city.slug, limit: 60 });
+  if (!signals.length) return { signals: [], relatedIds: [] };
+  const out = await claudeJSON(
+    MatchSchema,
+    `Someone in ${placeName(city)} asked a question and got the answer below. Pick the recent signals (news stories) that relate to the question or its topic.`,
+    `Question: ${question}\n\nAnswer: ${answer}\n\nRecent signals:\n${signals
+      .map((s) => `- id=${s.id} [${s.kind}/${s.urgency}] ${s.title}: ${s.summary} (topics: ${s.topics.join(", ")})`)
+      .join("\n")}`
+  );
+  return {
+    signals: out.signal_ids.map((id) => signals.find((s) => s.id === id)).filter((s): s is Signal => !!s).slice(0, 6),
+    relatedIds: [...new Set([...out.signal_ids, ...out.related_signal_ids])].filter((id) => signals.some((s) => s.id === id)),
   };
 }

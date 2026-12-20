@@ -11,7 +11,7 @@ const SOURCE: Record<string, string> = { news: "Discovered in the news", org: "A
  * `storyOrgs` maps each story id to the slugs of its linked orgs; `counts` is how many stories each org is linked to.
  */
 export default function OrgList({ city, orgs, storyOrgs, counts }: { city: string; orgs: Org[]; storyOrgs: Record<number, string[]>; counts: Record<string, number> }) {
-  const { answer, terms, asks, storyIds, orgSlugs } = useLatestAnswer(city);
+  const { answer, terms, asks, storyIds, orgSlugs } = useLatestAnswer(city, Object.keys(storyOrgs).length > 0);
   const { top, rest } = answer ? rankOrgs(orgs, orgSlugs, storyIds, storyOrgs, terms, asks) : { top: [], rest: orgs };
 
   const grid = (list: Org[]) => (
