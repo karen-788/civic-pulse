@@ -12,11 +12,50 @@ const EXAMPLES = [
   "Where can I volunteer or donate?",
 ];
 
+const STATES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware",
+  DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
+  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota",
+  MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
+  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon",
+  PA: "Pennsylvania", PR: "Puerto Rico", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas",
+  UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+};
+const STATE_NAMES = new Map(Object.entries(STATES).flatMap(([abbr, name]) => [[abbr.toLowerCase(), name], [name.toLowerCase(), name]]));
+
+/**
+ * Checks a typed location has both a city and a state. Returns the place to use, or what's missing.
+ * "Oakland, CA", "Oakland CA" and "Oakland, California" all pass; so does a city with a country after a comma, like "London, UK".
+ */
+function checkPlace(value: string): { place: string } | { missing: "state"; city: string } | { missing: "city"; state: string } {
+  let text = value.replace(/\s+/g, " ").replace(/[.,\s]+$/, "").trim();
+  // "oakland ca" reads as "Oakland ca" (the state is filled in below). Anything with capitals is left as typed.
+  if (text === text.toLowerCase()) text = text.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/, ([A-Z][a-z])$/, (_, c: string) => `, ${c.toUpperCase()}`);
+  const [first, ...more] = text.split(",").map((p) => p.trim());
+  const second = more.join(", ");
+  const stateOf = (t: string) => STATE_NAMES.get(t.toLowerCase().replace(/\./g, ""));
+  if (second) {
+    // "California, Oakland": the parts are the wrong way round.
+    if (stateOf(first) && !stateOf(second)) return { place: `${second}, ${first}` };
+    return { place: text };
+  }
+  if (stateOf(first)) return { missing: "city", state: stateOf(first)! };
+  // No comma: a state at the end ("Oakland CA", "Salt Lake City Utah", "Kansas City Missouri").
+  const parts = first.split(" ");
+  for (let n = Math.min(3, parts.length - 1); n >= 1; n--) {
+    const state = stateOf(parts.slice(-n).join(" "));
+    if (state) return { place: `${parts.slice(0, -n).join(" ")}, ${state}` };
+  }
+  return { missing: "state", city: first };
+}
+
 /** The landing page: asks for the city, then what the person wants to know about it. The answer opens in the chat. */
 export default function Start() {
   const { send } = useChat();
   const [place, setPlace] = useState("");
   const [draft, setDraft] = useState("");
+  // What's missing from the location typed, shown under the box until it's added.
+  const [needs, setNeeds] = useState<string | null>(null);
   const cityName = place.split(",")[0];
 
   // A transition, so the two steps crossfade.
@@ -38,7 +77,18 @@ export default function Start() {
     if (place) return ask(value);
     // Someone who types a whole question instead of a city goes straight to the chat, which asks for the city if it's missing.
     if (value.includes("?") || value.split(/\s+/).length > 6) return send(value);
-    goTo(value);
+    const checked = checkPlace(value);
+    if ("missing" in checked) {
+      if (checked.missing === "state") {
+        setNeeds(`Which state is ${checked.city} in? Add it after a comma, like ${checked.city}, CA.`);
+        setDraft(`${checked.city}, `);
+      } else {
+        setNeeds(`Which city in ${checked.state}? Add it before the state, like Oakland, ${checked.state}.`);
+      }
+      return;
+    }
+    setNeeds(null);
+    goTo(checked.place);
   }
 
   return (
@@ -64,6 +114,8 @@ export default function Start() {
                 aria-label={place ? `What do you want to know about ${cityName}?` : "What's your community? City, State"}
                 autoComplete={place ? "off" : "address-level2"}
                 value={draft}
+                aria-invalid={!place && !!needs}
+                aria-describedby={!place ? "place-hint" : undefined}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={place ? "Ask a question about your community" : "What's your community? City, State"}
                 className="min-w-0 flex-1 bg-transparent px-3 py-2 text-lg outline-none! placeholder:text-ink/60"
@@ -92,7 +144,19 @@ export default function Start() {
               Change city
             </button>
           )}
-          {!place && <p className="-mt-2 text-sm text-ink/75">Enter your city and state, like <span className="font-semibold text-ink">Oakland, CA</span>.</p>}
+          {!place &&
+            (needs ? (
+              <p id="place-hint" role="alert" className="-mt-2 flex items-center gap-2 text-sm font-semibold text-ink">
+                <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-coral text-xs font-bold text-ink">
+                  !
+                </span>
+                {needs}
+              </p>
+            ) : (
+              <p id="place-hint" className="-mt-2 text-sm text-ink/75">
+                Enter your city and state, like <span className="font-semibold text-ink">Oakland, CA</span>.
+              </p>
+            ))}
           <AiNote />
         </div>
         {!place && (
