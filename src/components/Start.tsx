@@ -12,27 +12,65 @@ const EXAMPLES = [
   "Where can I volunteer or donate?",
 ];
 
-// Each state with a real, well-known city in it, used as the example when someone types only the state.
-const STATES: Record<string, [name: string, city: string]> = {
-  AL: ["Alabama", "Birmingham"], AK: ["Alaska", "Anchorage"], AZ: ["Arizona", "Phoenix"], AR: ["Arkansas", "Little Rock"],
-  CA: ["California", "Oakland"], CO: ["Colorado", "Denver"], CT: ["Connecticut", "Hartford"], DE: ["Delaware", "Wilmington"],
-  FL: ["Florida", "Miami"], GA: ["Georgia", "Atlanta"], HI: ["Hawaii", "Honolulu"], ID: ["Idaho", "Boise"],
-  IL: ["Illinois", "Chicago"], IN: ["Indiana", "Indianapolis"], IA: ["Iowa", "Des Moines"], KS: ["Kansas", "Wichita"],
-  KY: ["Kentucky", "Louisville"], LA: ["Louisiana", "New Orleans"], ME: ["Maine", "Portland"], MD: ["Maryland", "Baltimore"],
-  MA: ["Massachusetts", "Boston"], MI: ["Michigan", "Detroit"], MN: ["Minnesota", "Minneapolis"], MS: ["Mississippi", "Jackson"],
-  MO: ["Missouri", "St. Louis"], MT: ["Montana", "Billings"], NE: ["Nebraska", "Omaha"], NV: ["Nevada", "Las Vegas"],
-  NH: ["New Hampshire", "Manchester"], NJ: ["New Jersey", "Newark"], NM: ["New Mexico", "Albuquerque"], NY: ["New York", "New York City"],
-  NC: ["North Carolina", "Charlotte"], ND: ["North Dakota", "Fargo"], OH: ["Ohio", "Columbus"], OK: ["Oklahoma", "Oklahoma City"],
-  OR: ["Oregon", "Portland"], PA: ["Pennsylvania", "Philadelphia"], PR: ["Puerto Rico", "San Juan"], RI: ["Rhode Island", "Providence"],
-  SC: ["South Carolina", "Charleston"], SD: ["South Dakota", "Sioux Falls"], TN: ["Tennessee", "Nashville"], TX: ["Texas", "Houston"],
-  UT: ["Utah", "Salt Lake City"], VT: ["Vermont", "Burlington"], VA: ["Virginia", "Richmond"], WA: ["Washington", "Seattle"],
-  WV: ["West Virginia", "Charleston"], WI: ["Wisconsin", "Milwaukee"], WY: ["Wyoming", "Cheyenne"],
+// Each state with real, well-known cities in it, offered when someone types only the state.
+const STATES: Record<string, [name: string, cities: string[]]> = {
+  AL: ["Alabama", ["Birmingham", "Montgomery", "Huntsville", "Mobile"]],
+  AK: ["Alaska", ["Anchorage", "Fairbanks", "Juneau", "Wasilla"]],
+  AZ: ["Arizona", ["Phoenix", "Tucson", "Mesa", "Flagstaff"]],
+  AR: ["Arkansas", ["Little Rock", "Fayetteville", "Fort Smith", "Jonesboro"]],
+  CA: ["California", ["Los Angeles", "San Francisco", "San Diego", "Oakland"]],
+  CO: ["Colorado", ["Denver", "Colorado Springs", "Aurora", "Boulder"]],
+  CT: ["Connecticut", ["Hartford", "New Haven", "Bridgeport", "Stamford"]],
+  DE: ["Delaware", ["Wilmington", "Dover", "Newark"]],
+  FL: ["Florida", ["Miami", "Orlando", "Tampa", "Jacksonville"]],
+  GA: ["Georgia", ["Atlanta", "Savannah", "Augusta", "Athens"]],
+  HI: ["Hawaii", ["Honolulu", "Hilo", "Kailua"]],
+  ID: ["Idaho", ["Boise", "Idaho Falls", "Pocatello", "Coeur d'Alene"]],
+  IL: ["Illinois", ["Chicago", "Springfield", "Peoria", "Rockford"]],
+  IN: ["Indiana", ["Indianapolis", "Fort Wayne", "Bloomington", "South Bend"]],
+  IA: ["Iowa", ["Des Moines", "Cedar Rapids", "Iowa City", "Davenport"]],
+  KS: ["Kansas", ["Wichita", "Kansas City", "Topeka", "Lawrence"]],
+  KY: ["Kentucky", ["Louisville", "Lexington", "Bowling Green", "Frankfort"]],
+  LA: ["Louisiana", ["New Orleans", "Baton Rouge", "Shreveport", "Lafayette"]],
+  ME: ["Maine", ["Portland", "Bangor", "Lewiston", "Augusta"]],
+  MD: ["Maryland", ["Baltimore", "Annapolis", "Frederick", "Silver Spring"]],
+  MA: ["Massachusetts", ["Boston", "Worcester", "Springfield", "Cambridge"]],
+  MI: ["Michigan", ["Detroit", "Grand Rapids", "Lansing", "Ann Arbor"]],
+  MN: ["Minnesota", ["Minneapolis", "St. Paul", "Duluth", "Rochester"]],
+  MS: ["Mississippi", ["Jackson", "Gulfport", "Hattiesburg", "Biloxi"]],
+  MO: ["Missouri", ["Kansas City", "St. Louis", "Springfield", "Columbia"]],
+  MT: ["Montana", ["Billings", "Missoula", "Bozeman", "Helena"]],
+  NE: ["Nebraska", ["Omaha", "Lincoln", "Grand Island", "Kearney"]],
+  NV: ["Nevada", ["Las Vegas", "Reno", "Henderson", "Carson City"]],
+  NH: ["New Hampshire", ["Manchester", "Nashua", "Concord", "Portsmouth"]],
+  NJ: ["New Jersey", ["Newark", "Jersey City", "Paterson", "Trenton"]],
+  NM: ["New Mexico", ["Albuquerque", "Santa Fe", "Las Cruces", "Rio Rancho"]],
+  NY: ["New York", ["New York City", "Buffalo", "Rochester", "Albany"]],
+  NC: ["North Carolina", ["Charlotte", "Raleigh", "Durham", "Greensboro"]],
+  ND: ["North Dakota", ["Fargo", "Bismarck", "Grand Forks", "Minot"]],
+  OH: ["Ohio", ["Columbus", "Cleveland", "Cincinnati", "Toledo"]],
+  OK: ["Oklahoma", ["Oklahoma City", "Tulsa", "Norman", "Lawton"]],
+  OR: ["Oregon", ["Portland", "Eugene", "Salem", "Bend"]],
+  PA: ["Pennsylvania", ["Philadelphia", "Pittsburgh", "Harrisburg", "Allentown"]],
+  PR: ["Puerto Rico", ["San Juan", "Ponce", "Mayagüez", "Bayamón"]],
+  RI: ["Rhode Island", ["Providence", "Warwick", "Cranston", "Newport"]],
+  SC: ["South Carolina", ["Charleston", "Columbia", "Greenville", "Myrtle Beach"]],
+  SD: ["South Dakota", ["Sioux Falls", "Rapid City", "Pierre", "Aberdeen"]],
+  TN: ["Tennessee", ["Nashville", "Memphis", "Knoxville", "Chattanooga"]],
+  TX: ["Texas", ["Houston", "Dallas", "Austin", "San Antonio"]],
+  UT: ["Utah", ["Salt Lake City", "Provo", "Ogden", "St. George"]],
+  VT: ["Vermont", ["Burlington", "Montpelier", "Rutland", "Brattleboro"]],
+  VA: ["Virginia", ["Richmond", "Virginia Beach", "Norfolk", "Arlington"]],
+  WA: ["Washington", ["Seattle", "Spokane", "Tacoma", "Bellevue"]],
+  WV: ["West Virginia", ["Charleston", "Huntington", "Morgantown", "Wheeling"]],
+  WI: ["Wisconsin", ["Milwaukee", "Madison", "Green Bay", "Kenosha"]],
+  WY: ["Wyoming", ["Cheyenne", "Casper", "Laramie", "Jackson"]],
 };
-type State = { name: string; city: string };
+type State = { name: string; cities: string[] };
 const STATE_NAMES = new Map<string, State>(
-  Object.entries(STATES).flatMap(([abbr, [name, city]]) => [
-    [abbr.toLowerCase(), { name, city }],
-    [name.toLowerCase(), { name, city }],
+  Object.entries(STATES).flatMap(([abbr, [name, cities]]) => [
+    [abbr.toLowerCase(), { name, cities }],
+    [name.toLowerCase(), { name, cities }],
   ])
 );
 // Names that already say the state: Washington, DC is its own district, and New York City is unmistakable.
@@ -76,8 +114,10 @@ export default function Start() {
   const [draft, setDraft] = useState("");
   // What's missing from the location typed, shown under the box until it's added.
   const [needs, setNeeds] = useState<string | null>(null);
-  // For a city typed without its state: the real places it could be, to pick from. Null while they load.
+  // The places to pick from when part of the location is missing, as "City, State". Null while they load.
   const [options, setOptions] = useState<string[] | null>([]);
+  // The state already given when only the city is missing: a city typed next gets it added.
+  const [stateFor, setStateFor] = useState<State | null>(null);
   const cityName = place.split(",")[0];
 
   // A transition, so the two steps crossfade.
@@ -99,10 +139,13 @@ export default function Start() {
     if (place) return ask(value);
     // Someone who types a whole question instead of a city goes straight to the chat, which asks for the city if it's missing.
     if (value.includes("?") || value.split(/\s+/).length > 6) return send(value);
-    const checked = checkPlace(value);
+    let checked = checkPlace(value);
+    // Only the city was missing: the state given before completes it, unless a whole new place was typed.
+    if (stateFor && "missing" in checked && checked.missing === "state") checked = { place: `${checked.city}, ${stateFor.name}` };
     if ("missing" in checked) {
       if (checked.missing === "state") {
         setNeeds("Which state?");
+        setStateFor(null);
         setDraft(`${checked.city}, `);
         setOptions(null);
         fetch("/api/places", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ city: checked.city }) })
@@ -110,15 +153,22 @@ export default function Start() {
           .then((j: { places?: string[] }) => setOptions(j.places ?? []))
           .catch(() => setOptions([]));
       } else {
-        setOptions([]);
-        const { name, city } = checked.state;
-        setNeeds(`Which city in ${name}? Add it before the state, like ${city}, ${name}.`);
+        const { name, cities } = checked.state;
+        setNeeds(`Which city in ${name}?`);
+        setStateFor(checked.state);
+        setDraft("");
+        setOptions(cities.map((c) => `${c}, ${name}`));
       }
       return;
     }
+    pick(checked.place);
+  }
+
+  function pick(p: string) {
     setNeeds(null);
     setOptions([]);
-    goTo(checked.place);
+    setStateFor(null);
+    goTo(p);
   }
 
   return (
@@ -147,7 +197,7 @@ export default function Start() {
                 aria-invalid={!place && !!needs}
                 aria-describedby={!place ? "place-hint" : undefined}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder={place ? "Ask a question about your community" : "What's your community? City, State"}
+                placeholder={place ? "Ask a question about your community" : stateFor ? `Type a city in ${stateFor.name}` : "What's your community? City, State"}
                 className="min-w-0 flex-1 bg-transparent px-3 py-2 text-lg outline-none! placeholder:text-ink/60"
               />
               <button disabled={!draft.trim()} aria-label={place ? "Ask" : "Next"} className="btn px-3!">
@@ -181,23 +231,20 @@ export default function Start() {
                   !
                 </span>
                 {needs}
-                {options?.length === 0 && needs === "Which state?" && <span className="font-normal text-ink/75"> Add it after the comma.</span>}
+                {options?.length === 0 && !stateFor && <span className="font-normal text-ink/75"> Add it after the comma.</span>}
+                {options?.length !== 0 && <span className="font-normal text-ink/75"> Pick one or type your own.</span>}
               </p>
             ) : (
               <p id="place-hint" className="-mt-2 text-sm text-ink/75">
                 Enter your city and state, like <span className="font-semibold text-ink">Oakland, CA</span>.
               </p>
             ))}
-          {!place && needs === "Which state?" && options !== null && options.length > 0 && (
+          {!place && needs && options !== null && options.length > 0 && (
             <div className="flex flex-wrap justify-center gap-2">
               {options.map((p) => (
                 <button
                   key={p}
-                  onClick={() => {
-                    setNeeds(null);
-                    setOptions([]);
-                    goTo(p);
-                  }}
+                  onClick={() => pick(p)}
                   className="rounded-full bg-sand px-4 py-1.5 text-sm font-medium text-ink/75 hover:bg-lilac hover:text-ink"
                 >
                   {p}
@@ -205,7 +252,7 @@ export default function Start() {
               ))}
             </div>
           )}
-          {!place && needs === "Which state?" && options === null && <p className="text-sm text-ink/60">Finding places with that name…</p>}
+          {!place && needs && options === null && <p className="text-sm text-ink/60">Finding places with that name…</p>}
           <AiNote />
         </div>
         {!place && (
