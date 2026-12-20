@@ -20,7 +20,7 @@ Pages: **Pulse** (feed), **Organizations** (directory), **Policy tracker** (grou
 ## Cities
 Name any city or area in the chat. A new one is added to the database and runs its first web search automatically; its link is `/?city=austin-texas`. San Francisco also has hand-written searches, a starter directory and the policy tracker.
 
-New cities are capped at 20 per day because each one runs paid searches. Change it with `NEW_CITIES_PER_DAY`.
+Every city is added and gets its own pages. Each new city runs paid searches, so `NEW_CITIES_PER_DAY` can set a daily cap as an emergency brake; it's off by default.
 
 ## Run it
 ```bash

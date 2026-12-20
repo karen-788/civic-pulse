@@ -211,7 +211,10 @@ export function unsavedCity(p: Place): City {
   return { ...p, slug: "", refreshed_at: null, discovered_at: null, created_at: "" };
 }
 
-/** Return the stored city for a place, adding it if it's new. New cities are capped per day because each one costs API calls. */
+/**
+ * Return the stored city for a place, adding it if it's new. Every city is added: there's no daily cap unless
+ * NEW_CITIES_PER_DAY is set, an emergency brake on API costs (each new city runs paid searches).
+ */
 export function ensureCity(p: Place): City {
   const d = db();
   const known = d
@@ -222,7 +225,11 @@ export function ensureCity(p: Place): City {
   const sameSlug = getCity(slug);
   if (sameSlug) return sameSlug;
 
-  const cap = Number(process.env.NEW_CITIES_PER_DAY ?? 20);
+  const cap = Number(process.env.NEW_CITIES_PER_DAY);
+  if (!process.env.NEW_CITIES_PER_DAY || !Number.isFinite(cap)) {
+    insertCity(d, slug, p);
+    return getCity(slug)!;
+  }
   const today = d.prepare("SELECT COUNT(*) AS n FROM cities WHERE slug != ? AND created_at >= datetime('now', '-1 day')").get(SF_SLUG) as { n: number };
   if (today.n >= cap) throw new CityLimitError();
   insertCity(d, slug, p);

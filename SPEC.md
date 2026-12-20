@@ -41,7 +41,7 @@ These were open questions. The spec assumes the defaults below. Each one is easy
 |---|---|
 | Main user: public or funders? | **Public first.** The funder lens stays as a secondary view. |
 | SF's role | **Every feature must work in every city. SF gets extras on top**, because it's home base: a curated, verified org list, neighborhood-level detail, and Board of Supervisors and city budget tracking (see "Enhanced cities" in F0). Nothing in the core experience can depend on those extras. |
-| Geography | **Any city, starting in the US.** Users name their city in the chat (built), and the app can also offer browser location (not built). A new city's events and orgs are discovered live on the first search. An event anywhere links to orgs at the scene, national orgs, and orgs in the user's own city working on the same issue. (Outside the US is Phase 2: jurisdiction and officials work differently. The code already accepts places outside the US through the chat, so for now those get the core experience with a "limited coverage" note.) |
+| Geography | **Any city, starting in the US.** Users name their city in the chat (built), and the app can also offer browser location (not built). A new city's events and orgs are discovered live on the first search. An event anywhere links to orgs at the scene, national orgs, and orgs in the user's own city working on the same issue. (Outside the US is Phase 2: jurisdiction and officials work differently. The code already accepts places outside the US through the chat, so for now those get the core experience with a "limited coverage" note. Since Dec 20 the landing page accepts US places only and says so.) |
 | Search vs. chat | **The chat bar is the search** (Surbhit's choice, kept). Every feature below that says "search" means the chat. |
 | Design | **Surbhit's styling is the design system:** EB Garamond for headings, Figtree for text, cream / sand / forest green / lilac, with amber and coral accents (`src/app/globals.css`). New screens (event pages, help panel) use the same tokens and components. |
 | Individual victim fundraisers | **Not in Phase 1.** Phase 2 adds them only when verified (see F8). |
@@ -57,7 +57,7 @@ These were open questions. The spec assumes the defaults below. Each one is easy
 | **Directory builder** | A city's first refresh runs web searches across nine issue areas in three groups: homelessness, housing and tenants, food; youth, health, seniors and disability; immigrants and refugees, jobs, arts and environment. Claude lists the nonprofits found and adds them (`discoverOrgs`). |
 | **City news feed** | Five general searches per city (nonprofit news, local government funding, budget cuts, state bills, new programs), news from the past month. Claude sorts each article into news or policy, with urgency, topics and linked orgs (`refreshFromWeb`). A new city's first refresh runs automatically. |
 | **SF extras** | Hand-written SF searches, the starter org list, and the Policy tracker (SF only). |
-| **Cost guard** | At most 20 new cities a day (`NEW_CITIES_PER_DAY`). A Fly volume keeps the database between deploys. |
+| **Cost guard** | No cap on new cities: every city works. `NEW_CITIES_PER_DAY` can set one as an emergency brake (off by default). A Fly volume keeps the database between deploys. |
 | **Styling** | EB Garamond + Figtree, cream / green / lilac palette. |
 | **Removed** | "Add your org" (paste a URL to create a profile) and the funder Q&A box. "Post an update" stays. |
 
@@ -85,6 +85,7 @@ Karen decided Dec 16: build 1, 2 and 4 (done, below). 3 is still open. 5 needs n
    **✅ Done Dec 16.** A fourth group searches civil rights, racial justice and hate crime response; police accountability, legal aid and know-your-rights; victim services and community safety; and Asian American, Black, Latino and other cultural community organizations. Tested on Oakland: 33 of 168 orgs found were in these areas (Stop AAPI Hate, Asian Pacific Islander Legal Outreach, East Bay Community Law Center and others).
 3. **"Add your org" removed.** The thesis needs orgs to post their own responses (F7) and to add themselves where the web is thin (small cities). **Proposed:** bring back a self-serve path as part of F7, styled like his UI. "Post an update" already exists to build on.
 4. **New-city cap.** 20 new cities a day protects costs, but the thesis says every city must work. **Proposed:** keep the cap for *saving* cities, but when it's hit, still answer the question from a live search without adding the city, instead of returning an error.
+   **Update Dec 20:** the cap is now off by default, so every city is saved and gets its Pulse and Organizations pages. `NEW_CITIES_PER_DAY` turns it back on.
    **✅ Done Dec 16.** When the limit is reached, the chat still answers from a live search. Nothing is saved: no city, no orgs. Orgs in the answer link to their own websites (when the results confirm the site) instead of CivicPulse profiles, and the answer ends with a note that the city isn't saved yet. (`CityLimitError` and `unsavedCity` in `src/lib/db.ts`, `answerQuestion(..., { save: false })`.) Tested with the limit set to 0: a Tucson question got a full answer, and nothing was written to the database.
 5. **Funder Q&A removed.** Fine under the thesis (public first). Funders can use the chat, and the For funders page keeps urgent signals and posted needs.
 
@@ -470,7 +471,7 @@ Goal: show Scenarios A, B and C end to end, live, in SF **and** in a city with n
 | Harm to victims or families | Privacy rules, removal on request |
 | Search costs per event and per city | Cache sweeps, sweep only active cities on a schedule, limit re-checks to developing events, batch queries |
 | Thin coverage in small cities (few outlets, orgs with little web presence) | Widen to county and region, include local TV and community media, label "limited coverage", let orgs add themselves (F7) |
-| New-city cap blocks a real user | Answer from a live search without saving the city when the cap is hit (see 4b) |
+| New-city cap blocks a real user | The cap is off by default (Dec 20). If it's ever switched on, the chat still answers from a live search without saving the city (see 4b) |
 | Quality worse outside SF | Test set of 10 cities in Phase 1, and every P0 test run in non-enhanced cities |
 
 ## 13. Still open

@@ -560,20 +560,32 @@ export async function matchSignals(city: City, question: string, answer: string)
   };
 }
 
-const PlacesSchema = z.object({
-  places: z
+const PlaceCheckSchema = z.object({
+  status: z
+    .enum(["ok", "misspelled", "needs_state", "needs_city", "outside_us", "not_found"])
+    .describe(
+      "Only places in the United States count (DC and Puerto Rico included). " +
+        "ok: a real US city, town or community in the state given, spelled right (capitals, abbreviations and common nicknames like NYC are fine). " +
+        "misspelled: the city or the state is misspelled, or the city isn't in that state, but a real US place is clearly meant. " +
+        "needs_state: a real US city with no state (if the name is also a well-known city abroad, still needs_state). needs_city: only a US state. " +
+        "outside_us: clearly a place outside the US, like a foreign city, country or province. not_found: not a real place, or can't tell what was meant"
+    ),
+  place: z
+    .string()
+    .describe('For ok: the place written properly, as "City, State" with the full state name. For needs_city: the state, spelled right. Otherwise empty'),
+  suggestions: z
     .array(z.string())
     .describe(
-      'Up to 4 real places with this name, best known first, as "City, State" with the full state name in the US or "City, Country" elsewhere. Empty if it is not a real place name'
+      'For misspelled, needs_state and not_found: up to 4 real US places the person most likely meant, as "City, State", best guess first (empty if no real place is close). Otherwise empty'
     ),
 });
 
-/** Real places a city name could mean, so someone who typed only the city can pick the state. */
-export async function suggestPlaces(city: string) {
+/** Whether a typed location is a real place, and if not, what's wrong and what was probably meant. */
+export async function checkPlace(text: string) {
   const out = await claudeJSON(
-    PlacesSchema,
-    "Someone typed a city name without its state. List the real places they most likely mean. Never invent a place.",
-    `City: ${city}`
+    PlaceCheckSchema,
+    "Someone typed where they live, ideally as City, State. This app covers US places only. Decide whether it is a real US place, spelled right, in the state given. Never invent a place, and never call a misspelled or mismatched place ok.",
+    `Typed: ${text}`
   );
-  return out.places.slice(0, 4);
+  return { status: out.status, place: out.place.trim(), suggestions: out.suggestions.slice(0, 4) };
 }

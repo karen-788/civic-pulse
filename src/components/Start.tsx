@@ -80,10 +80,10 @@ const WHOLE_PLACES: Record<string, string> = {
 };
 
 /**
- * Checks a typed location has both a city and a state. Returns the place to use, or what's missing.
- * "Oakland, CA", "Oakland CA" and "Oakland, California" all pass; so does a city with a country after a comma, like "London, UK".
+ * A first read of a typed location, before the server checks it's real: the place, or what's missing.
+ * "Oakland, CA", "Oakland CA" and "Oakland, California" read as a place. Anything else with a comma, like "London, UK", is left to the server.
  */
-function checkPlace(value: string): { place: string } | { missing: "state"; city: string } | { missing: "city"; state: State } {
+function parsePlace(value: string): { place: string; sure?: boolean } | { missing: "state"; city: string } | { missing: "city"; state: State } {
   let text = value.replace(/\s+/g, " ").replace(/[.,\s]+$/, "").trim();
   // "oakland ca" reads as "Oakland ca" (the state is filled in below). Anything with capitals is left as typed.
   if (text === text.toLowerCase()) text = text.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/, ([A-Z][a-z])$/, (_, c: string) => `, ${c.toUpperCase()}`);
@@ -91,7 +91,7 @@ function checkPlace(value: string): { place: string } | { missing: "state"; city
   const second = more.join(", ");
   const stateOf = (t: string) => STATE_NAMES.get(t.toLowerCase().replace(/\./g, ""));
   const whole = WHOLE_PLACES[text.toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ")];
-  if (whole) return { place: whole };
+  if (whole) return { place: whole, sure: true };
   if (second) {
     // "California, Oakland": the parts are the wrong way round.
     if (stateOf(first) && !stateOf(second)) return { place: `${second}, ${first}` };
@@ -114,8 +114,10 @@ export default function Start() {
   const [draft, setDraft] = useState("");
   // What's missing from the location typed, shown under the box until it's added.
   const [needs, setNeeds] = useState<string | null>(null);
-  // The places to pick from when part of the location is missing, as "City, State". Null while they load.
-  const [options, setOptions] = useState<string[] | null>([]);
+  // The places to pick from when the location is incomplete or unclear, as "City, State".
+  const [options, setOptions] = useState<string[]>([]);
+  // While the server checks the place is real.
+  const [checking, setChecking] = useState(false);
   // The state already given when only the city is missing: a city typed next gets it added.
   const [stateFor, setStateFor] = useState<State | null>(null);
   const cityName = place.split(",")[0];
@@ -132,36 +134,63 @@ export default function Start() {
     send(q.toLowerCase().includes(cityName.toLowerCase()) ? question : `${q} in ${place}?`);
   }
 
-  function submit(e: React.FormEvent) {
+  function prompt(message: string, choices: string[], state: State | null = null) {
+    setNeeds(message);
+    setOptions(choices);
+    setStateFor(state);
+  }
+
+  function askForCity(state: State, corrected = false) {
+    setDraft("");
+    const question = `Which city in ${state.name}?`;
+    prompt(corrected ? `Did you mean ${state.name}? ${question}` : question, state.cities.map((c) => `${c}, ${state.name}`), state);
+  }
+
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     const value = draft.trim();
-    if (!value) return;
+    if (!value || checking) return;
     if (place) return ask(value);
     // Someone who types a whole question instead of a city goes straight to the chat, which asks for the city if it's missing.
     if (value.includes("?") || value.split(/\s+/).length > 6) return send(value);
-    let checked = checkPlace(value);
-    // Only the city was missing: the state given before completes it, unless a whole new place was typed.
-    if (stateFor && "missing" in checked && checked.missing === "state") checked = { place: `${checked.city}, ${stateFor.name}` };
-    if ("missing" in checked) {
-      if (checked.missing === "state") {
-        setNeeds("Which state?");
-        setStateFor(null);
-        setDraft(`${checked.city}, `);
-        setOptions(null);
-        fetch("/api/places", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ city: checked.city }) })
-          .then((r) => (r.ok ? r.json() : { places: [] }))
-          .then((j: { places?: string[] }) => setOptions(j.places ?? []))
-          .catch(() => setOptions([]));
-      } else {
-        const { name, cities } = checked.state;
-        setNeeds(`Which city in ${name}?`);
-        setStateFor(checked.state);
+    const local = parsePlace(value);
+    if ("sure" in local && local.sure) return pick(local.place);
+    if ("missing" in local && local.missing === "city") return askForCity(local.state);
+    // Only the city was missing: the state given before completes it.
+    const typed = stateFor && "missing" in local ? `${local.city}, ${stateFor.name}` : "place" in local ? local.place : value;
+
+    setChecking(true);
+    try {
+      const r = await fetch("/api/places/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ place: typed }) });
+      if (!r.ok) throw new Error();
+      const j = (await r.json()) as { status: string; place: string; suggestions: string[] };
+      const city = typed.split(",")[0].trim();
+      if (j.status === "ok" && j.place) return pick(j.place);
+      if (j.status === "needs_city") {
+        const state = STATE_NAMES.get(j.place.toLowerCase());
+        // A misspelled state ("Califrnia") is spelled out, so the correction shows.
+        if (state) return askForCity(state, !STATE_NAMES.has(typed.toLowerCase().replace(/\./g, "")));
         setDraft("");
-        setOptions(cities.map((c) => `${c}, ${name}`));
+        return prompt(`Which city in ${j.place}?`, []);
       }
-      return;
+      if (j.status === "needs_state") {
+        setDraft(`${city}, `);
+        return prompt("Which state?", j.suggestions);
+      }
+      if (j.status === "outside_us") {
+        setDraft("");
+        return prompt("CivicPulse only covers places in the U.S. for now. Type a U.S. city and state, like Oakland, CA.", []);
+      }
+      if (j.suggestions.length) return prompt("Is this what you mean?", j.suggestions);
+      prompt(`We couldn't find "${typed}". Check the spelling and type it as City, State, like Oakland, CA.`, []);
+    } catch {
+      // The check couldn't run: don't hold anyone up. A full place goes through; otherwise ask for the state.
+      if ("place" in local) return pick(local.place);
+      setDraft(`${typed.split(",")[0]}, `);
+      prompt("Which state?", []);
+    } finally {
+      setChecking(false);
     }
-    pick(checked.place);
   }
 
   function pick(p: string) {
@@ -200,7 +229,7 @@ export default function Start() {
                 placeholder={place ? "Ask a question about your community" : stateFor ? `Type a city in ${stateFor.name}` : "What's your community? City, State"}
                 className="min-w-0 flex-1 bg-transparent px-3 py-2 text-lg outline-none! placeholder:text-ink/60"
               />
-              <button disabled={!draft.trim()} aria-label={place ? "Ask" : "Next"} className="btn px-3!">
+              <button disabled={!draft.trim() || checking} aria-label={place ? "Ask" : "Next"} className="btn px-3!">
                 <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M4 10h12M11 5l5 5-5 5" />
                 </svg>
@@ -231,15 +260,15 @@ export default function Start() {
                   !
                 </span>
                 {needs}
-                {options?.length === 0 && !stateFor && <span className="font-normal text-ink/75"> Add it after the comma.</span>}
-                {options?.length !== 0 && <span className="font-normal text-ink/75"> Pick one or type your own.</span>}
+                {needs === "Which state?" && !options.length && <span className="font-normal text-ink/75"> Add it after the comma.</span>}
+                {options.length > 0 && <span className="font-normal text-ink/75"> Pick one or type your own.</span>}
               </p>
             ) : (
               <p id="place-hint" className="-mt-2 text-sm text-ink/75">
                 Enter your city and state, like <span className="font-semibold text-ink">Oakland, CA</span>.
               </p>
             ))}
-          {!place && needs && options !== null && options.length > 0 && (
+          {!place && needs && options.length > 0 && (
             <div className="flex flex-wrap justify-center gap-2">
               {options.map((p) => (
                 <button
@@ -252,7 +281,11 @@ export default function Start() {
               ))}
             </div>
           )}
-          {!place && needs && options === null && <p className="text-sm text-ink/60">Finding places with that name…</p>}
+          {!place && checking && (
+            <p role="status" className="text-sm text-ink/60">
+              Checking that place…
+            </p>
+          )}
           <AiNote />
         </div>
         {!place && (
