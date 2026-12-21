@@ -91,6 +91,17 @@ export default function About() {
             </article>
           ))}
         </div>
+        <p className="leading-relaxed text-ink/80">
+          Questions about CivicPulse? Feel free to message{" "}
+          <a href={TEAM[0].linkedin} target="_blank" rel="noreferrer" className="font-semibold text-forest hover:underline">
+            Karen
+          </a>{" "}
+          or{" "}
+          <a href={TEAM[1].linkedin} target="_blank" rel="noreferrer" className="font-semibold text-forest hover:underline">
+            Surbhit
+          </a>{" "}
+          on LinkedIn.
+        </p>
       </section>
     </div>
   );
