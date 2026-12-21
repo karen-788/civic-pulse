@@ -2,8 +2,11 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
-/** Pulse / Organizations / Policy tracker tabs, at the top of the left side. Shown once a city is picked. */
-export default function SectionNav({ cities, sfSlug }: { cities: Record<string, string>; sfSlug: string }) {
+/**
+ * Pulse / Organizations / Policy tracker tabs. Shown once a city is picked: in the pinned header on phones, at the top of
+ * the left side on larger screens. `className` sets where it shows.
+ */
+export default function SectionNav({ cities, sfSlug, className = "" }: { cities: Record<string, string>; sfSlug: string; className?: string }) {
   const slug = useSearchParams().get("city") ?? "";
   const pathname = usePathname();
   if (!cities[slug]) return null;
@@ -14,7 +17,7 @@ export default function SectionNav({ cities, sfSlug }: { cities: Record<string, 
   ];
 
   return (
-    <nav aria-label="Sections" className="flex w-fit max-w-full overflow-x-auto rounded-full bg-sand p-1 text-[13px] font-semibold sm:gap-1 sm:text-sm">
+    <nav aria-label="Sections" className={`${className} w-fit max-w-full overflow-x-auto rounded-full bg-sand p-1 text-[13px] font-semibold sm:gap-1 sm:text-sm`}>
       {nav.map(([href, label]) => {
         const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
         return (

@@ -24,9 +24,11 @@ export default function ChatBar() {
     list.scrollTo({ top: Math.max(0, ask.offsetTop - list.offsetTop - 8), behavior: "smooth" });
     // History restored after a refresh arrives all at once: leave the page where it is.
     if (added > 1 || window.innerWidth >= 768) return;
+    // Clear the pinned header (logo and tabs).
+    const header = (document.querySelector("header")?.offsetHeight ?? 80) + 12;
     const r = ask.getBoundingClientRect();
-    if (r.top < 80 || r.top > window.innerHeight - 160) {
-      window.scrollTo({ top: window.scrollY + r.top - 96, behavior: "smooth" });
+    if (r.top < header || r.top > window.innerHeight - 160) {
+      window.scrollTo({ top: window.scrollY + r.top - header, behavior: "smooth" });
     }
   }, [messages, busy]);
 
@@ -40,7 +42,7 @@ export default function ChatBar() {
       className="flex flex-col gap-3 rounded-2xl border-2 border-ink bg-cream p-4 sm:p-5 md:max-h-[calc(100vh-7rem)]"
     >
       {messages.length > 0 && (
-        <div ref={listRef} className="relative max-h-[60vh] min-h-0 flex-1 space-y-5 overflow-y-auto md:max-h-none" aria-live="polite">
+        <div ref={listRef} className="relative max-h-[45vh] min-h-0 flex-1 space-y-5 overflow-y-auto md:max-h-none" aria-live="polite">
           {messages.map((m, i) => (
             <div key={i} ref={i === lastAsk ? askRef : undefined}>
               {m.role === "user" ? (

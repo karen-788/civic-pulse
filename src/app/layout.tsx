@@ -24,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${figtree.variable} ${garamond.variable} h-full antialiased`}>
       <body className="min-h-full bg-cream text-ink font-sans">
         <Suspense>
-          <Header cities={cities} />
+          <Header cities={cities} sfSlug={SF_SLUG} />
           <ChatProvider cities={cities}>
             <PageShell cities={cities} sfSlug={SF_SLUG}>
               {children}

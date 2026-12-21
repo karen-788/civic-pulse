@@ -1,6 +1,6 @@
 "use client";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useLayoutEffect, useRef, ViewTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, ViewTransition } from "react";
 import ChatBar from "./ChatBar";
 import { useChat } from "./ChatContext";
 import SectionNav from "./SectionNav";
@@ -46,7 +46,7 @@ export default function PageShell({ cities, sfSlug, children }: { cities: Record
   }
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:px-6 md:grid-cols-2 md:items-start lg:grid-cols-5">
+    <div className="mx-auto grid max-w-7xl gap-8 px-4 pb-8 pt-3 sm:px-6 md:grid-cols-2 md:pt-8 md:items-start lg:grid-cols-5">
       <aside className="md:sticky md:top-24 md:order-2 lg:col-span-2">
         <ViewTransition name="chat-panel" share="vt-morph" default="none">
           <div>
@@ -55,13 +55,66 @@ export default function PageShell({ cities, sfSlug, children }: { cities: Record
         </ViewTransition>
       </aside>
       <ViewTransition enter="vt-fade-up" default="none">
-        <main className="min-w-0 space-y-8 md:order-1 lg:col-span-3">
-          <SectionNav cities={cities} sfSlug={sfSlug} />
+        <main id="results" className="min-w-0 scroll-mt-32 space-y-8 md:order-1 lg:col-span-3">
+          <SectionNav cities={cities} sfSlug={sfSlug} className="hidden md:flex" />
           <ViewTransition key={`${pathname}?${slug}`} name="page-content" share="vt-swap" update="vt-swap" default="none">
             <div>{children}</div>
           </ViewTransition>
         </main>
       </ViewTransition>
+      <JumpToResults />
     </div>
+  );
+}
+
+/**
+ * Phones only: the chat comes first and can fill the screen, so a button at the bottom says what's further down and
+ * scrolls there. It hides once the results are on screen.
+ */
+function JumpToResults() {
+  const { messages, cityName } = useChat();
+  const pathname = usePathname();
+  const slug = useSearchParams().get("city") ?? "";
+  const [hidden, setHidden] = useState(true);
+
+  useEffect(() => {
+    const check = () => {
+      const top = document.getElementById("results")?.getBoundingClientRect().top;
+      setHidden(top === undefined || top < window.innerHeight - 120);
+    };
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
+  }, [messages, pathname, slug]);
+
+  const answered = messages.some((m) => m.role === "assistant" && !m.followUp && m.city?.slug === slug);
+  const label =
+    pathname === "/"
+      ? answered
+        ? "News related to your question"
+        : `What's happening in ${cityName}`
+      : pathname.startsWith("/orgs")
+        ? answered
+          ? "Organizations related to your question"
+          : `Organizations in ${cityName}`
+        : pathname.startsWith("/policies")
+          ? "Policy tracker"
+          : null;
+  if (!label || !cityName || hidden) return null;
+
+  return (
+    <button
+      onClick={() => document.getElementById("results")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      className="fixed inset-x-0 bottom-4 z-20 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-full bg-forest px-4 py-2.5 text-sm font-semibold text-cream shadow-lg md:hidden"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 4v12M5 11l5 5 5-5" />
+      </svg>
+      {label}
+    </button>
   );
 }
