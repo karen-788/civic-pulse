@@ -94,7 +94,18 @@ export default function ChatBar() {
         </div>
       )}
       {err && <p role="alert" className="text-sm font-medium text-[#b3261e]">{err}</p>}
-      <AiNote />
+      <div className="flex flex-col gap-1">
+        <AiNote />
+        {messages.length > 0 && (
+          <p className="flex items-center gap-1.5 text-xs leading-4 text-ink/70">
+            <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="7" width="10" height="7" rx="1.5" />
+              <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+            </svg>
+            Your chat is saved in this tab only. Closing the tab will clear it.
+          </p>
+        )}
+      </div>
     </section>
   );
 }
