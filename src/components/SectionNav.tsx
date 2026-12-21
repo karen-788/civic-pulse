@@ -24,6 +24,8 @@ export default function SectionNav({ cities, sfSlug, className = "" }: { cities:
           <Link
             key={href}
             href={`${href}?city=${slug}`}
+            // PageShell returns to where the person last was on this tab.
+            scroll={false}
             aria-current={active ? "page" : undefined}
             className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 sm:px-3 ${active ? "bg-cream text-ink" : "text-ink/75 hover:text-ink"}`}
           >

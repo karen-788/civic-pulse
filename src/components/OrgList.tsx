@@ -22,8 +22,9 @@ export default function OrgList({ city, orgs, storyOrgs, counts }: { city: strin
     </div>
   );
 
+  // The id tells PageShell the list is on screen, so it can return to where the person left off.
   return (
-    <>
+    <div id="results-start" className="scroll-mt-32 space-y-6 md:scroll-mt-28">
       {top.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-sm font-semibold text-ink/70">Most relevant to your question</h2>
@@ -36,7 +37,7 @@ export default function OrgList({ city, orgs, storyOrgs, counts }: { city: strin
           {grid(rest)}
         </div>
       )}
-    </>
+    </div>
   );
 }
 

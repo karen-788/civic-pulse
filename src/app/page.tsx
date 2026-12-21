@@ -18,7 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <h1 className="display">What&apos;s changing in <em>{city.name}</em></h1>
       </section>
 
-      <section id="pulse-stats" className="scroll-mt-28 grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-center text-cream lg:grid-cols-4">
+      <section id="pulse-stats" className="scroll-mt-32 md:scroll-mt-28 grid grid-cols-2 gap-6 rounded-[2rem] bg-forest p-8 text-center text-cream lg:grid-cols-4">
         {[
           ["Organizations", st.orgs],
           ["Policy", st.policies],

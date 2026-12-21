@@ -27,6 +27,35 @@ export default function PageShell({ cities, sfSlug, children }: { cities: Record
     wasLanding.current = landing;
   }, [landing]);
 
+  // Switching between Pulse, Organizations and Policy tracker for the same city returns to where the person last was on
+  // that tab. A tab not opened yet starts at the top. Positions are kept for this visit only.
+  const page = `${pathname}?${slug}`;
+  const spots = useRef(new Map<string, number>());
+  const lastPage = useRef({ page, pathname, slug });
+  useEffect(() => {
+    const save = () => spots.current.set(page, window.scrollY);
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [page]);
+  useEffect(() => {
+    const before = lastPage.current;
+    lastPage.current = { page, pathname, slug };
+    const isSection = (p: string) => p === "/" || p === "/orgs" || p === "/policies";
+    if (before.page === page || before.slug !== slug || !slug || !isSection(before.pathname) || !isSection(pathname)) return;
+    const spot = spots.current.get(page) ?? 0;
+    // The new tab can take a moment to appear (it crossfades in), so wait until it's there and tall enough.
+    const ready = pathname === "/" ? "pulse-stats" : pathname === "/orgs" ? "results-start" : "results";
+    let tries = 0;
+    const timer = setInterval(() => {
+      const there = document.getElementById(ready) && document.documentElement.scrollHeight - window.innerHeight >= spot;
+      if (there || ++tries > 120) {
+        clearInterval(timer);
+        window.scrollTo({ top: spot, behavior: "instant" });
+      }
+    }, 25);
+    return () => clearInterval(timer);
+  }, [page, pathname, slug]);
+
   if (landing) {
     return (
       <div className="mx-auto max-w-6xl px-4 pb-6 pt-4 sm:px-6">
