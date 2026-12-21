@@ -217,17 +217,25 @@ export default function Start() {
         <div className="flex w-full max-w-xl flex-col items-center gap-4">
           <ViewTransition name="chat-panel" share="vt-morph" default="none">
             <form onSubmit={submit} className="flex w-full items-center gap-2 rounded-2xl border-2 border-ink bg-cream p-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-forest">
-              <input
+              {/* A text area, so a long hint wraps onto a second line on phones instead of being cut off. Enter still submits. */}
+              <textarea
                 key={place ? "question" : "city"}
+                rows={1}
                 autoFocus={!!place}
                 aria-label={place ? `What do you want to know about ${cityName}?` : "What's your community? City, State"}
                 autoComplete={place ? "off" : "address-level2"}
                 value={draft}
                 aria-invalid={!place && !!needs}
                 aria-describedby={!place ? "place-hint" : undefined}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 placeholder={place ? "Ask a question about your community" : stateFor ? `Type a city in ${stateFor.name}` : "What's your community? City, State"}
-                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-lg outline-none! placeholder:text-ink/60"
+                className="h-[4.25rem] min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-lg leading-snug outline-none! [field-sizing:content] placeholder:text-ink/60 sm:h-auto sm:min-h-11"
               />
               <button disabled={!draft.trim() || checking} aria-label={place ? "Ask" : "Next"} className="btn px-3!">
                 <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
