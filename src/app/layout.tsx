@@ -25,6 +25,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full bg-cream text-ink font-sans">
         <Suspense>
           <Header cities={cities} sfSlug={SF_SLUG} />
+          {/* Phones only, on every page. Not part of the pinned header, so it scrolls away. */}
+          <p className="px-4 pt-1 text-center text-xs text-ink/60 md:hidden">CivicPulse is best viewed on desktop.</p>
           <ChatProvider cities={cities}>
             <PageShell cities={cities} sfSlug={SF_SLUG}>
               {children}
